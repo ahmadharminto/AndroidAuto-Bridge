@@ -89,4 +89,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.11.0")
+    // Android's org.json is a stub on the JVM; this is the real one for unit tests.
+    testImplementation("org.json:json:20240303")
 }
