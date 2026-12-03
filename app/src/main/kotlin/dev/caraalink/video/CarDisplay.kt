@@ -90,7 +90,7 @@ class CarDisplay(
     /** Android Auto's share of the width while the divider moves; saved to settings only when a re-fit fires. */
     @Volatile var splitFraction: Float = SplitLayout.DEFAULT_AA_FRACTION
         private set
-    private var onRefit: ((Float) -> Unit)? = null
+    private var onRefit: ((Float) -> Boolean)? = null
     private var refit = RefitTracker(0)
     private val refitCheck = Runnable { checkRefit() }
 
@@ -99,7 +99,7 @@ class CarDisplay(
      * web panel. The split presentation stays up across calls, so an open website survives
      * Android Auto restarts. [onRefit] is asked to reconnect Android Auto for a new width.
      */
-    fun showSplit(aa: AaParams?, screen: CarScreen, onRefit: (Float) -> Unit) = main.post {
+    fun showSplit(aa: AaParams?, screen: CarScreen, onRefit: (Float) -> Boolean) = main.post {
         val entering = mode != Mode.SPLIT
         this.aa = aa
         this.screen = screen
@@ -133,6 +133,12 @@ class CarDisplay(
         checkRefit()
     }
 
+    /** The re-fit ended without a new session (Android Auto was closed or went away). */
+    fun refitCancelled() = main.post {
+        refit.inProgress = false
+        (presentation as? CarSplitPresentation)?.setAdjusting(false)
+    }
+
     private fun onSplitDrag(fraction: Float) {
         splitFraction = fraction
         main.removeCallbacks(refitCheck)
@@ -158,7 +164,8 @@ class CarDisplay(
         }
         if (refit.needsRefit(SplitLayout.aaWidth(carWidth, splitFraction))) {
             logger.log("split: re-fit Android Auto to fraction=$splitFraction")
-            onRefit?.invoke(splitFraction)
+            // Refused until Android Auto is streaming (never stop it mid-handshake): try again shortly.
+            if (onRefit?.invoke(splitFraction) != true) main.postDelayed(refitCheck, SplitLayout.REFIT_DELAY_MS)
         }
     }
 

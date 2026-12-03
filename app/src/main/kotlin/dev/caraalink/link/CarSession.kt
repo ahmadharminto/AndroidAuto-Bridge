@@ -58,17 +58,22 @@ class CarSession(
 
     /** A status page: beside the web panel when split is on, full screen otherwise. */
     private fun showScreen(screen: CarScreen) {
+        // Any page but Starting replaces Android Auto, so a re-fit in flight is over (Android Auto must stay reopenable).
+        if (refitFlag.onScreen(screen)) display.refitCancelled()
         if (splitActive()) display.showSplit(null, screen, ::refit) else display.showStatus(screen)
     }
 
-    /** True from a re-fit's stop until the new session is established (or gives up). */
-    @Volatile private var refitting = false
+    /** Set from a re-fit's stop until the new session's first video frame, or a page that replaces Android Auto. */
+    private val refitFlag = dev.caraalink.split.RefitFlag()
 
-    /** Reconnect Android Auto for a new split width; the last frame and "Adjusting…" stay up meanwhile. */
-    private fun refit(fraction: Float) {
-        if (released || refitting) return
+    /**
+     * Reconnect Android Auto for a new split width; the last frame and "Adjusting…" stay up meanwhile.
+     * Refused (false) until the session is streaming: stopping one mid-handshake wedges Android Auto's server.
+     */
+    private fun refit(fraction: Float): Boolean {
+        if (released) return false
+        if (!refitFlag.begin(streaming = dev.caraalink.aa.AaSessionProbe.active?.hasReceivedVideo == true)) return false
         logger.log("split: re-fit to fraction=$fraction")
-        refitting = true
         display.refitStarted()
         dev.caraalink.settings.AppSettings.setSplitAaFraction(context, fraction)
         display.setAdjusting(true)
@@ -76,12 +81,12 @@ class CarSession(
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         dev.caraalink.aa.AaSessionProbe.active?.stop()
         aaWatchdog.postDelayed({ if (mayAutoOpenAa(released, display.screen)) openAndroidAuto() }, 1500)
+        return true
     }
 
+    /** The re-fitted session drew its first frame. */
     private fun endRefit() {
-        if (!refitting) return
-        refitting = false
-        display.refitApplied()
+        if (refitFlag.end()) display.refitApplied()
     }
 
     private val frameLock = Any()
@@ -148,7 +153,7 @@ class CarSession(
 
     private fun release() {
         released = true
-        refitting = false
+        refitFlag.end()
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
         pollThread = null
@@ -206,7 +211,7 @@ class CarSession(
             openingAa = true
         }
         // A re-fit keeps the split and the last frame up instead of a Starting page.
-        if (!refitting) showScreen(CarScreen.STARTING)
+        if (!refitFlag.active) showScreen(CarScreen.STARTING)
         logger.log("openAndroidAuto: checking 127.0.0.1:5277 before starting")
         Thread({
             if (!AndroidAutoServer.isRunning()) {
@@ -214,7 +219,6 @@ class CarSession(
                 openingAa = false
                 main.post {
                     if (released) return@post
-                    endRefit()
                     showScreen(CarScreen.WAITING)
                     AndroidAutoServer.notifyNeedsTap(context)
                     startServerPoll(SERVER_POLL_MS)
@@ -230,7 +234,7 @@ class CarSession(
             }
             logger.log("openAndroidAuto: starting AA session probe")
             val probe = dev.caraalink.aa.AaSessionProbe(context)
-            probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context); main.post { endRefit() } }
+            probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
             probe.onGaveUp = { main.post { onAaNotResponding() } }
             probe.start()
             openingAa = false
@@ -243,7 +247,7 @@ class CarSession(
 
     /** Server listening but every handshake failed: tell the driver, keep retrying. */
     private fun onAaNotResponding() {
-        endRefit()
+        if (refitFlag.end()) display.refitCancelled()
         if (!mayAutoOpenAa(released, display.screen)) return
         logger.log("AA handshake retries used up -- server not responding")
         showScreen(CarScreen.NOT_RESPONDING)
@@ -414,7 +418,11 @@ class CarSession(
                     val dec = dev.caraalink.aa.AaVideoDecoder(config.resolution.width, config.resolution.height)
                     dec.start(surface)
                     aaDecoder = dec
-                    myProbe?.attachVideoSink { ts, nal -> aaDecoder?.feed(ts, nal) }
+                    myProbe?.attachVideoSink { ts, nal ->
+                        aaDecoder?.feed(ts, nal)
+                        // The re-fitted session is drawing: the re-fit is done.
+                        if (refitFlag.active) main.post { endRefit() }
+                    }
                 } else {
                     // End the session for real when leaving AA, not on a restart's teardown.
                     if (!display.showingAa() &&

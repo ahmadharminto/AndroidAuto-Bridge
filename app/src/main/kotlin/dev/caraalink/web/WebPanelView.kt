@@ -42,6 +42,7 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     private var web: CarWebView? = null
     private var keyboard: CarKeyboardView? = null
     private var fullscreen: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private val storeListener: () -> Unit = { main.post { reload() } }
 
     init {
@@ -80,15 +81,16 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     fun back() {
         val w = web ?: return
         when {
-            fullscreen != null -> w.webChromeClient?.onHideCustomView()
+            // Tell the page fullscreen ended; Chromium then calls onHideCustomView to take the view down.
+            fullscreen != null -> fullscreenCallback?.onCustomViewHidden() ?: removeFullscreen()
             w.canGoBack() -> w.goBack()
             else -> closeSite()
         }
     }
 
     fun closeSite() {
-        fullscreen?.let { siteFrame.removeView(it) }
-        fullscreen = null
+        fullscreenCallback?.onCustomViewHidden()
+        removeFullscreen()
         web?.let { siteFrame.removeAllViews(); it.stopLoading(); it.destroy() }
         web = null
         keyboard = null
@@ -121,16 +123,14 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         w.webChromeClient = object : WebChromeClient() {
             // A video's fullscreen button fills the web panel (not the whole car screen).
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                fullscreen?.let { siteFrame.removeView(it) }
+                removeFullscreen()
                 fullscreen = view
+                fullscreenCallback = callback
                 view.setBackgroundColor(Color.BLACK)
                 siteFrame.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             }
 
-            override fun onHideCustomView() {
-                fullscreen?.let { siteFrame.removeView(it) }
-                fullscreen = null
-            }
+            override fun onHideCustomView() = removeFullscreen()
         }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -145,6 +145,12 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         empty.visibility = View.GONE
         site.visibility = View.VISIBLE
         w.loadUrl(shortcut.url)
+    }
+
+    private fun removeFullscreen() {
+        fullscreen?.let { siteFrame.removeView(it) }
+        fullscreen = null
+        fullscreenCallback = null
     }
 
     private inner class TileAdapter : BaseAdapter() {
