@@ -74,8 +74,9 @@
     <string name="help_ask_q">الهاتف يسألني أي تطبيق أفتح</string>
     <string name="help_ask_a">اختر AA Bridge ثم «دائمًا». لن يسألك مرة أخرى.</string>
     <string name="help_setup_again">إعادة الإعداد</string>
-    <string name="made_by">من تطوير Ali Morgan</string>
+    <string name="made_by">من تطوير ahmadharminto بمساعدة Claude</string>
     <string name="about_credit">مبني على CarAALink من تطوير JObersi10</string>
+    <string name="about_credit_aa_bridge">و AA Bridge من تطوير Ali Morgan</string>
     <string name="about_license">مجاني ومفتوح المصدر، برخصة GPL-3.0</string>
     <string name="about_source">الكود المصدري</string>
     <string name="fgs_channel">الاتصال بالسيارة</string>
