@@ -107,7 +107,7 @@
     <string name="help_ask_q">My phone asks which app to open</string>
     <string name="help_ask_a">Choose AA Bridge, then Always. It won\'t ask again.</string>
     <string name="help_setup_again">Run setup again</string>
-    <string name="made_by">Made by ahmadharminto, assisted by Claude</string>
+    <string name="made_by">Made by GhostProtocol, assisted by Claude</string>
     <string name="about_credit">Based on CarAALink by JObersi10</string>
     <string name="about_credit_aa_bridge">and AA Bridge by Ali Morgan</string>
     <string name="about_license">Free and open source, GPL-3.0</string>
