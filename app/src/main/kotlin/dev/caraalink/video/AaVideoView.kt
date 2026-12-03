@@ -2,7 +2,9 @@ package dev.caraalink.video
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.widget.ImageView
 import android.graphics.SurfaceTexture
 import android.view.Gravity
 import android.view.MotionEvent
@@ -42,9 +44,15 @@ class AaVideoView(
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
     /** Split screen sizes Android Auto with margins for its side, so FILL would crop it; always fit there. */
     private val forceFit: Boolean = false,
+    /** The previous session's last frame, shown until this one's first frame (a re-fit never goes black). */
+    private val placeholder: Bitmap? = null,
 ) : FrameLayout(context) {
 
     private var surface: Surface? = null
+    private lateinit var texture: TextureView
+
+    /** The frame on screen now, to carry over into the next view during a re-fit. */
+    fun snapshot(): Bitmap? = runCatching { texture.bitmap }.getOrNull()
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
     private val adjusting = label(R.string.car_adjusting, 16f).apply {
         setBackgroundColor(0x99000000.toInt())
@@ -55,9 +63,14 @@ class AaVideoView(
     init {
         setBackgroundColor(Color.BLACK)
         val area = FrameLayout(context)
-        val texture = TextureView(context)
-        // The handshake can take a while; say so until the first frame lands instead of showing black.
-        val starting = label(R.string.car_starting, 24f)
+        texture = TextureView(context)
+        // The handshake can take a while; say so until the first frame lands instead of showing black,
+        // or keep showing the previous session's last frame when there is one.
+        val starting: View = if (placeholder != null) {
+            ImageView(context).apply { setImageBitmap(placeholder); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+        } else {
+            label(R.string.car_starting, 24f)
+        }
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 st.setDefaultBufferSize(videoWidth, videoHeight)

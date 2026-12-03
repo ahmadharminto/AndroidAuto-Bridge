@@ -33,10 +33,28 @@ class CarStatusPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setContentView(CarStatusView(context, screen, onOpenAa, egypt))
+    }
+}
+
+/** The car message itself; full screen in [CarStatusPresentation], or Android Auto's side of the split screen. */
+@android.annotation.SuppressLint("ViewConstructor")
+class CarStatusView(
+    context: Context,
+    private val screen: CarScreen,
+    private val onOpenAa: () -> Unit,
+    private val egypt: Boolean = dev.caraalink.support.SupportAsk.inEgypt(context),
+) : FrameLayout(context) {
+
+    init {
         if (screen == CarScreen.SUPPORT) {
-            setContentView(supportPage())
-            return
+            addView(supportPage(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        } else {
+            addView(statusPage(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+    }
+
+    private fun statusPage(): View {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -68,10 +86,10 @@ class CarStatusPresentation(
             CarScreen.CLOSED -> column.addView(openButton(), spaced())
             CarScreen.SUPPORT -> Unit
         }
-        setContentView(FrameLayout(context).apply {
+        return FrameLayout(context).apply {
             setBackgroundColor(BACKGROUND)
             addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        })
+        }
     }
 
     private fun text(res: Int, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {

@@ -12,17 +12,20 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
+import dev.caraalink.settings.AppSettings
+import dev.caraalink.split.RefitTracker
+import dev.caraalink.split.SplitLayout
 
 /**
  * Owns what the car sees. One private virtual display (never seen by DeX)
- * renders into the encoder's surface and shows Android Auto or a status screen.
- * All work happens on the main thread.
+ * renders into the encoder's surface and shows Android Auto, a status screen,
+ * or both beside the web panel (split screen). All work happens on the main thread.
  */
 class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
 ) {
-    enum class Mode { STATUS, AA }
+    enum class Mode { STATUS, AA, SPLIT }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -34,9 +37,12 @@ class CarDisplay(
     @Volatile var screen = CarScreen.STARTING
         private set
     private var touchDownAt = 0L
+    private var carWidth = 0
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
+        carWidth = w
+        if (mode == Mode.SPLIT) refit = RefitTracker(SplitLayout.aaWidth(w, AppSettings.splitAaFraction(context)))
         val dpi = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)
         val existing = carDisplay
         if (existing == null) {
@@ -53,6 +59,7 @@ class CarDisplay(
     fun showStatus(screen: CarScreen) = main.post {
         this.screen = screen
         mode = Mode.STATUS
+        aa = null
         showCurrent()
     }
 
@@ -71,25 +78,104 @@ class CarDisplay(
         onSurface: (Surface?) -> Unit,
         onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
     ) = main.post {
-        aaVideoSize = videoWidth to videoHeight
-        aaMargin = widthMargin to heightMargin
-        aaOnSurface = onSurface
-        aaOnTouch = onTouch
+        aa = AaParams(videoWidth, videoHeight, widthMargin, heightMargin, onSurface, onTouch)
         mode = Mode.AA
         showCurrent()
     }
 
-    private var aaVideoSize: Pair<Int, Int>? = null
-    private var aaMargin: Pair<Int, Int> = 0 to 0
-    private var aaOnSurface: ((Surface?) -> Unit)? = null
-    private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
+    private var aa: AaParams? = null
+
+    // --- split screen ---
+
+    /** Android Auto's share of the width while the divider moves; saved to settings only when a re-fit fires. */
+    @Volatile var splitFraction: Float = SplitLayout.DEFAULT_AA_FRACTION
+        private set
+    private var onRefit: ((Float) -> Unit)? = null
+    private var refit = RefitTracker(0)
+    private val refitCheck = Runnable { checkRefit() }
+
+    /**
+     * Split screen: Android Auto ([aa], or the status [screen] while there's no session) beside the
+     * web panel. The split presentation stays up across calls, so an open website survives
+     * Android Auto restarts. [onRefit] is asked to reconnect Android Auto for a new width.
+     */
+    fun showSplit(aa: AaParams?, screen: CarScreen, onRefit: (Float) -> Unit) = main.post {
+        val entering = mode != Mode.SPLIT
+        this.aa = aa
+        this.screen = screen
+        this.onRefit = onRefit
+        mode = Mode.SPLIT
+        if (entering) {
+            splitFraction = AppSettings.splitAaFraction(context)
+            refit = RefitTracker(SplitLayout.aaWidth(carWidth, splitFraction))
+        }
+        val split = presentation as? CarSplitPresentation
+        if (split != null && split.display.displayId == carDisplay?.display?.displayId) {
+            split.setAa(aa, screen)
+        } else {
+            showCurrent()
+        }
+    }
+
+    /** Whether Android Auto's video is what's on (its side of) the car screen. */
+    fun showingAa(): Boolean = mode == Mode.AA || (mode == Mode.SPLIT && aa != null)
+
+    fun setAdjusting(show: Boolean) = main.post { (presentation as? CarSplitPresentation)?.setAdjusting(show) }
+
+    /** A re-fit is underway: the divider may keep moving, but no second reconnect starts until [refitApplied]. */
+    fun refitStarted() = main.post { refit.inProgress = true }
+
+    /** The re-fit reconnected at the saved fraction; re-fit once more if the divider moved again meanwhile. */
+    fun refitApplied() = main.post {
+        refit.applied(SplitLayout.aaWidth(carWidth, AppSettings.splitAaFraction(context)))
+        refit.inProgress = false
+        (presentation as? CarSplitPresentation)?.setAdjusting(false)
+        checkRefit()
+    }
+
+    private fun onSplitDrag(fraction: Float) {
+        splitFraction = fraction
+        main.removeCallbacks(refitCheck)
+    }
+
+    private fun onSplitDragEnd() {
+        main.removeCallbacks(refitCheck)
+        main.postDelayed(refitCheck, SplitLayout.REFIT_DELAY_MS)
+    }
+
+    private fun onSplitSwap() {
+        val side = AppSettings.splitAaSide(context)
+        AppSettings.setSplitAaSide(context, if (side == dev.caraalink.split.AaSide.LEFT) dev.caraalink.split.AaSide.RIGHT else dev.caraalink.split.AaSide.LEFT)
+    }
+
+    private fun checkRefit() {
+        if (mode != Mode.SPLIT) return
+        if (aa == null) {
+            // No session to reconnect: the next one starts at this size.
+            AppSettings.setSplitAaFraction(context, splitFraction)
+            refit.applied(SplitLayout.aaWidth(carWidth, splitFraction))
+            return
+        }
+        if (refit.needsRefit(SplitLayout.aaWidth(carWidth, splitFraction))) {
+            logger.log("split: re-fit Android Auto to fraction=$splitFraction")
+            onRefit?.invoke(splitFraction)
+        }
+    }
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
         presentation?.dismiss()
         presentation = try {
             when {
-                mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
+                mode == Mode.SPLIT -> CarSplitPresentation(
+                    context, display, aa, screen, onOpenAa,
+                    fraction = { splitFraction },
+                    side = { AppSettings.splitAaSide(context) },
+                    onDrag = ::onSplitDrag,
+                    onDragEnd = ::onSplitDragEnd,
+                    onSwap = ::onSplitSwap,
+                )
+                mode == Mode.AA && aa != null -> aaPresentation(display, aa!!)
                 else -> {
                     mode = Mode.STATUS
                     CarStatusPresentation(context, display, screen, onOpenAa)
@@ -101,15 +187,11 @@ class CarDisplay(
         }
     }
 
-    private fun aaPresentation(display: Display): Presentation {
-        val (w, h) = aaVideoSize!!
-        val (wm, hm) = aaMargin
-        return AaCarPresentation(
-            context, display, w, h, wm, hm,
-            onSurface = { s -> aaOnSurface?.invoke(s) },
-            onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
-        )
-    }
+    private fun aaPresentation(display: Display, p: AaParams): Presentation = AaCarPresentation(
+        context, display, p.videoWidth, p.videoHeight, p.widthMargin, p.heightMargin,
+        onSurface = { s -> p.onSurface(s) },
+        onTouch = { pointers, actionIndex, action -> p.onTouch(pointers, actionIndex, action) },
+    )
 
     /** Car touch in car-display pixels, delivered to whatever is on screen. */
     fun touch(action: Int, x: Float, y: Float) = main.post {
@@ -125,6 +207,8 @@ class CarDisplay(
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
     fun release() = main.post {
+        main.removeCallbacks(refitCheck)
+        onRefit = null
         presentation?.dismiss()
         presentation = null
         carDisplay?.release()

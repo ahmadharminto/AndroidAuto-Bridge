@@ -59,6 +59,9 @@ class DeveloperToolsActivity : Activity() {
         root.addView(button("Web panel preview") {
             startActivity(Intent(this@DeveloperToolsActivity, dev.caraalink.web.WebPanelPreviewActivity::class.java))
         })
+        root.addView(button("Split screen preview") {
+            startActivity(Intent(this@DeveloperToolsActivity, dev.caraalink.web.SplitPreviewActivity::class.java))
+        })
         root.addView(button("Connection diagnostics") {
             startActivity(Intent(this@DeveloperToolsActivity, ConnectionDiagnosticsActivity::class.java))
         })
