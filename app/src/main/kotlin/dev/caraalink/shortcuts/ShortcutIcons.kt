@@ -25,6 +25,35 @@ object ShortcutIcons {
 
     fun file(context: Context, name: String): File = File(dir(context), name)
 
+    private val autoFetching = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * In the background, fetches the site icon of every shortcut still waiting for one (the defaults).
+     * Safe to call often (app start, every web panel): one run at a time, and offline it just tries next time.
+     */
+    fun fetchAutoIcons(context: Context) {
+        val app = context.applicationContext
+        if (ShortcutStore.needingAutoIcon(ShortcutStore.load(app)).isEmpty()) return
+        if (!autoFetching.compareAndSet(false, true)) return
+        kotlin.concurrent.thread(name = "shortcut-auto-icons", isDaemon = true) {
+            try {
+                for (s in ShortcutStore.needingAutoIcon(ShortcutStore.load(app))) {
+                    val icon = fetch(app, s.url) ?: continue
+                    // Merge into the latest list: the owner may have edited or deleted it meanwhile.
+                    val stored = synchronized(ShortcutStore) {
+                        val latest = ShortcutStore.load(app)
+                        val still = latest.any { it.id == s.id && it.autoIcon && it.iconFile == null }
+                        if (still) ShortcutStore.save(app, latest.map { if (it.id == s.id) it.copy(iconFile = icon) else it })
+                        still
+                    }
+                    if (!stored) delete(app, icon)
+                }
+            } finally {
+                autoFetching.set(false)
+            }
+        }
+    }
+
     fun delete(context: Context, name: String?) {
         if (name != null) file(context, name).delete()
     }

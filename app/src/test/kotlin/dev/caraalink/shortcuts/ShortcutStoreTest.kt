@@ -40,6 +40,33 @@ class ShortcutStoreTest {
     }
 
     @Test
+    fun defaultsFetchTheirIconsAutomatically() =
+        assertEquals(listOf(true, true, true), ShortcutStore.defaults().map { it.autoIcon })
+
+    @Test
+    fun olderSavedDefaultsWithoutTheFlagStillGetTheirIcon() {
+        val legacy = """[{"id":"a","name":"YouTube","url":"https://m.youtube.com","bg":1},
+            {"id":"b","name":"Mine","url":"https://example.com","bg":1}]"""
+        assertEquals(listOf(true, false), ShortcutStore.fromJson(legacy).map { it.autoIcon })
+    }
+
+    @Test
+    fun onlyIconlessAutoShortcutsAreFetched() {
+        val list = listOf(
+            Shortcut("a", "YouTube", "https://m.youtube.com", null, 1, autoIcon = true),
+            Shortcut("b", "Google", "https://www.google.com", "g.png", 1, autoIcon = true),
+            Shortcut("c", "Letter on purpose", "https://music.youtube.com", null, 1, autoIcon = false),
+        )
+        assertEquals(listOf("a"), ShortcutStore.needingAutoIcon(list).map { it.id })
+    }
+
+    @Test
+    fun autoIconFlagRoundTrips() {
+        val list = listOf(Shortcut("a", "X", "https://x.com", null, 1, autoIcon = false))
+        assertEquals(list, ShortcutStore.fromJson(ShortcutStore.toJson(list)))
+    }
+
+    @Test
     fun letterForUsesUpToTwoWords() {
         assertEquals("YM", ShortcutStore.letterFor("YouTube Music"))
         assertEquals("G", ShortcutStore.letterFor("google"))

@@ -75,6 +75,8 @@ class WebPanelView(context: Context) : FrameLayout(context) {
 
         ShortcutStore.listener = storeListener
         reload()
+        // The default shortcuts get their sites' own icons once there's internet; the tiles refresh when they land.
+        ShortcutIcons.fetchAutoIcons(context)
     }
 
     /** Back in the site's history, or to the tiles when there is none. False on the tiles: nothing to go back from. */

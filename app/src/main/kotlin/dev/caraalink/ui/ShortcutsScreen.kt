@@ -181,6 +181,7 @@ private fun ShortcutEditor(initial: Shortcut?, onDismiss: () -> Unit, onSave: (S
     var iconFile by remember { mutableStateOf(initial?.iconFile) }
     var bg by remember { mutableStateOf(initial?.bgColor ?: SWATCHES[4]) }
     var iconChosen by remember { mutableStateOf(initial != null) }
+    var iconTouched by remember { mutableStateOf(false) }
     var fetching by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf(false) }
@@ -192,6 +193,7 @@ private fun ShortcutEditor(initial: Shortcut?, onDismiss: () -> Unit, onSave: (S
         if (iconFile != null && iconFile != initial?.iconFile) ShortcutIcons.delete(context, iconFile)
         iconFile = file
         iconChosen = true
+        iconTouched = true
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) thread(name = "shortcut-pick") {
@@ -258,7 +260,9 @@ private fun ShortcutEditor(initial: Shortcut?, onDismiss: () -> Unit, onSave: (S
                     urlError = normalized == null
                     if (nameError || normalized == null) return@TextButton
                     val urlChanged = initial != null && initial.url != normalized
-                    val saved = Shortcut(initial?.id ?: ShortcutStore.newId(), name.trim(), normalized, iconFile, bg)
+                    // A default keeps fetching its own icon until the owner picks one (or the letter) here.
+                    val saved = Shortcut(initial?.id ?: ShortcutStore.newId(), name.trim(), normalized, iconFile, bg,
+                        autoIcon = initial?.autoIcon == true && !iconTouched)
                     // Fetch in the background when nothing was chosen for a new shortcut, or the address changed under a site icon.
                     val fetch = iconFile == null && (!iconChosen || (urlChanged && initial?.iconFile != null))
                     onSave(saved, fetch)

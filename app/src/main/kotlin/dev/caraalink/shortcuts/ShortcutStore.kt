@@ -17,12 +17,14 @@ object ShortcutStore {
     /** Called after every [save], so the car panel can refresh its tiles. */
     @Volatile var listener: (() -> Unit)? = null
 
+    @Synchronized
     fun load(context: Context): List<Shortcut> {
         val file = File(context.filesDir, FILE)
         if (!file.exists()) return defaults().also { save(context, it) }
         return runCatching { fromJson(file.readText()) }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun save(context: Context, list: List<Shortcut>) {
         val file = File(context.filesDir, FILE)
         val tmp = File(context.filesDir, "$FILE.tmp")
@@ -31,11 +33,16 @@ object ShortcutStore {
         listener?.invoke()
     }
 
+    private val DEFAULT_URLS = setOf("https://m.youtube.com", "https://music.youtube.com", "https://www.google.com")
+
     fun defaults(): List<Shortcut> = listOf(
-        Shortcut(newId(), "YouTube", "https://m.youtube.com", null, RED),
-        Shortcut(newId(), "YouTube Music", "https://music.youtube.com", null, RED),
-        Shortcut(newId(), "Google", "https://www.google.com", null, BLUE),
+        Shortcut(newId(), "YouTube", "https://m.youtube.com", null, RED, autoIcon = true),
+        Shortcut(newId(), "YouTube Music", "https://music.youtube.com", null, RED, autoIcon = true),
+        Shortcut(newId(), "Google", "https://www.google.com", null, BLUE, autoIcon = true),
     )
+
+    /** Shortcuts whose icon the app should still fetch by itself. */
+    fun needingAutoIcon(list: List<Shortcut>): List<Shortcut> = list.filter { it.autoIcon && it.iconFile == null }
 
     fun newId(): String = UUID.randomUUID().toString()
 
@@ -68,6 +75,7 @@ object ShortcutStore {
                 put("url", s.url)
                 if (s.iconFile != null) put("icon", s.iconFile)
                 put("bg", s.bgColor)
+                put("auto", s.autoIcon)
             })
         }
     }.toString()
@@ -82,6 +90,8 @@ object ShortcutStore {
                 url = o.getString("url"),
                 iconFile = if (o.has("icon")) o.getString("icon") else null,
                 bgColor = o.getInt("bg"),
+                // Saved before the flag existed: the untouched defaults still get their icon.
+                autoIcon = if (o.has("auto")) o.getBoolean("auto") else o.getString("url") in DEFAULT_URLS,
             )
         }
     }
