@@ -43,10 +43,46 @@ class CarSession(
     private fun closeAa() {
         aaWatchdog.removeCallbacksAndMessages(null)
         dev.caraalink.aa.AaSessionProbe.active?.stop()
-        display.showStatus(CarScreen.CLOSED)
+        showScreen(CarScreen.CLOSED)
     }
 
     @Volatile private var released = false
+
+    // --- split screen ---
+
+    /** Split screen applies to landscape car screens only, and not when the owner forces portrait. */
+    private fun splitActive(): Boolean =
+        dev.caraalink.settings.AppSettings.splitEnabled(context) &&
+            CarScreenInfo.width > CarScreenInfo.height &&
+            dev.caraalink.settings.AppSettings.carOrientation(context) != dev.caraalink.settings.AppSettings.CarOrientation.PORTRAIT
+
+    /** A status page: beside the web panel when split is on, full screen otherwise. */
+    private fun showScreen(screen: CarScreen) {
+        if (splitActive()) display.showSplit(null, screen, ::refit) else display.showStatus(screen)
+    }
+
+    /** True from a re-fit's stop until the new session is established (or gives up). */
+    @Volatile private var refitting = false
+
+    /** Reconnect Android Auto for a new split width; the last frame and "Adjusting…" stay up meanwhile. */
+    private fun refit(fraction: Float) {
+        if (released || refitting) return
+        logger.log("split: re-fit to fraction=$fraction")
+        refitting = true
+        display.refitStarted()
+        dev.caraalink.settings.AppSettings.setSplitAaFraction(context, fraction)
+        display.setAdjusting(true)
+        // A tick before the reopen would take the stopped session for an exit and stay on Closed.
+        aaWatchdog.removeCallbacks(aaWatchdogTick)
+        dev.caraalink.aa.AaSessionProbe.active?.stop()
+        aaWatchdog.postDelayed({ if (mayAutoOpenAa(released, display.screen)) openAndroidAuto() }, 1500)
+    }
+
+    private fun endRefit() {
+        if (!refitting) return
+        refitting = false
+        display.refitApplied()
+    }
 
     private val frameLock = Any()
     @Volatile private var dataStream: MirrorStream? = null
@@ -112,6 +148,7 @@ class CarSession(
 
     private fun release() {
         released = true
+        refitting = false
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
         pollThread = null
@@ -168,7 +205,8 @@ class CarSession(
             }
             openingAa = true
         }
-        display.showStatus(CarScreen.STARTING)
+        // A re-fit keeps the split and the last frame up instead of a Starting page.
+        if (!refitting) showScreen(CarScreen.STARTING)
         logger.log("openAndroidAuto: checking 127.0.0.1:5277 before starting")
         Thread({
             if (!AndroidAutoServer.isRunning()) {
@@ -176,7 +214,8 @@ class CarSession(
                 openingAa = false
                 main.post {
                     if (released) return@post
-                    display.showStatus(CarScreen.WAITING)
+                    endRefit()
+                    showScreen(CarScreen.WAITING)
                     AndroidAutoServer.notifyNeedsTap(context)
                     startServerPoll(SERVER_POLL_MS)
                 }
@@ -191,7 +230,7 @@ class CarSession(
             }
             logger.log("openAndroidAuto: starting AA session probe")
             val probe = dev.caraalink.aa.AaSessionProbe(context)
-            probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
+            probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context); main.post { endRefit() } }
             probe.onGaveUp = { main.post { onAaNotResponding() } }
             probe.start()
             openingAa = false
@@ -204,9 +243,10 @@ class CarSession(
 
     /** Server listening but every handshake failed: tell the driver, keep retrying. */
     private fun onAaNotResponding() {
+        endRefit()
         if (!mayAutoOpenAa(released, display.screen)) return
         logger.log("AA handshake retries used up -- server not responding")
-        display.showStatus(CarScreen.NOT_RESPONDING)
+        showScreen(CarScreen.NOT_RESPONDING)
         AndroidAutoServer.notifyNeedsTap(context, notResponding = true)
         startServerPoll(NOT_RESPONDING_RETRY_MS)
     }
@@ -220,10 +260,10 @@ class CarSession(
                     Thread.sleep(intervalMs)
                     val screen = display.screen
                     val waiting = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
-                    if (display.mode != CarDisplay.Mode.STATUS || !waiting) return@Thread
+                    if (display.showingAa() || !waiting) return@Thread
                     if (AndroidAutoServer.shouldAutoOpen(screen, AndroidAutoServer.isRunning())) {
                         main.post {
-                            if (!released && display.mode == CarDisplay.Mode.STATUS &&
+                            if (!released && !display.showingAa() &&
                                 AndroidAutoServer.shouldAutoOpen(display.screen, true)
                             ) openAndroidAuto()
                         }
@@ -273,16 +313,16 @@ class CarSession(
         override fun run() {
             logStats()
             val probe = dev.caraalink.aa.AaSessionProbe.active
-            if (!helpedMarked && display.mode == CarDisplay.Mode.AA && probe?.hasReceivedVideo == true) {
+            if (!helpedMarked && display.showingAa() && probe?.hasReceivedVideo == true) {
                 helpedMarked = true
                 dev.caraalink.settings.AppSettings.setSupportHelped(context)
             }
-            if (display.mode == CarDisplay.Mode.AA) {
+            if (display.showingAa()) {
                 if (probe == null) {
                     // Session ended on its own (AA's Exit sends SHUTDOWN_REQUEST); don't leave a frozen frame up.
                     logger.log("AA watchdog: session ended on its own -- showing Closed")
                     watchdogRestartStreak = 0
-                    display.showStatus(CarScreen.CLOSED)
+                    showScreen(CarScreen.CLOSED)
                 } else {
                     val staleMs = System.currentTimeMillis() - probe.lastVideoFrameAt
                     if (probe.isConnectionActive) inactiveSince = 0L
@@ -364,7 +404,7 @@ class CarSession(
         // A restart dismisses the old presentation while staying in AA; only a real exit
         // (showStatus sets mode away from AA first) should stop the probe in onSurface(null).
         val myProbe = dev.caraalink.aa.AaSessionProbe.active
-        display.showAa(
+        val params = dev.caraalink.video.AaParams(
             videoWidth = config.resolution.width,
             videoHeight = config.resolution.height,
             widthMargin = config.widthMargin,
@@ -377,7 +417,7 @@ class CarSession(
                     myProbe?.attachVideoSink { ts, nal -> aaDecoder?.feed(ts, nal) }
                 } else {
                     // End the session for real when leaving AA, not on a restart's teardown.
-                    if (display.mode != dev.caraalink.video.CarDisplay.Mode.AA &&
+                    if (!display.showingAa() &&
                         dev.caraalink.aa.AaSessionProbe.active === myProbe
                     ) {
                         myProbe?.stop()
@@ -390,6 +430,11 @@ class CarSession(
                 dev.caraalink.aa.AaSessionProbe.active?.sendTouch(pointers, actionIndex, action)
             },
         )
+        if (splitActive()) {
+            display.showSplit(params, display.screen, ::refit)
+        } else {
+            display.showAa(params.videoWidth, params.videoHeight, params.widthMargin, params.heightMargin, params.onSurface, params.onTouch)
+        }
     }
 
     // --- MirrorHost ---
