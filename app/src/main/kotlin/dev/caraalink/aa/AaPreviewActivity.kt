@@ -2,6 +2,16 @@ package dev.caraalink.aa
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
+import dev.caraalink.split.AaSide
+import dev.caraalink.split.RefitTracker
+import dev.caraalink.split.SplitLayout
+import dev.caraalink.video.AaParams
+import dev.caraalink.video.CarScreen
+import dev.caraalink.video.CarSplitView
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -18,7 +28,120 @@ class AaPreviewActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showAaSession()
+        if (dev.caraalink.settings.AppSettings.splitEnabled(this)) {
+            // Split screen is landscape-only, like the car: turn first, build once the screen is wide.
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) showSplitSession() else splitPending = true
+        } else {
+            showAaSession()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (splitPending && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            splitPending = false
+            showSplitSession()
+        }
+    }
+
+    // --- split screen: live Android Auto beside the web panel, as in the car ---
+
+    private var splitPending = false
+    private var split: CarSplitView? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var fraction = SplitLayout.DEFAULT_AA_FRACTION
+    private var refitting = false
+    private var tracker = RefitTracker(0)
+    private val refitCheck = Runnable { checkRefit() }
+
+    private fun showSplitSession() {
+        fraction = dev.caraalink.settings.AppSettings.splitAaFraction(this)
+        val view = CarSplitView(
+            this,
+            onOpenAa = { attachSplitSession() },
+            fraction = { fraction },
+            side = { dev.caraalink.settings.AppSettings.splitAaSide(this) },
+            onDrag = { fraction = it; main.removeCallbacks(refitCheck) },
+            onDragEnd = { main.removeCallbacks(refitCheck); main.postDelayed(refitCheck, SplitLayout.REFIT_DELAY_MS) },
+            onSwap = {
+                val side = dev.caraalink.settings.AppSettings.splitAaSide(this)
+                dev.caraalink.settings.AppSettings.setSplitAaSide(this, if (side == AaSide.LEFT) AaSide.RIGHT else AaSide.LEFT)
+            },
+        )
+        dev.caraalink.diagnostics.PerfStats.attachHud(this, view)
+        setContentView(view)
+        split = view
+        view.post {
+            tracker = RefitTracker(SplitLayout.aaWidth(view.width, fraction))
+            attachSplitSession()
+        }
+    }
+
+    /** A live Android Auto view sized for its side; its surface starts (or re-attaches to) the session. */
+    private fun attachSplitSession() {
+        val view = split ?: return
+        val config = AaServiceDiscovery.configFromSettings(this, preview = true)
+        val w = config.resolution.width
+        val h = config.resolution.height
+        view.setAa(
+            AaParams(
+                w, h, config.widthMargin, config.heightMargin,
+                onSurface = { surface ->
+                    if (surface != null) {
+                        val dec = AaVideoDecoder(w, h)
+                        dec.start(surface)
+                        decoder = dec
+                        val target = AaSessionProbe.active ?: AaSessionProbe(this, AaSessionProbe.Config(preview = true))
+                        target.attachVideoSink { ts, nal ->
+                            decoder?.feed(ts, nal)
+                            if (refitting) main.post { endRefit() }
+                        }
+                        probe = target
+                        if (AaSessionProbe.active == null) target.start()
+                    } else {
+                        decoder?.stop()
+                        decoder = null
+                        // A re-fit replaces this view on purpose; only leaving the preview ends the session.
+                        if (!refitting) probe?.stop()
+                    }
+                },
+                onTouch = { pointers, actionIndex, action -> probe?.sendTouch(pointers, actionIndex, action) },
+            ),
+            CarScreen.STARTING,
+        )
+    }
+
+    private fun checkRefit() {
+        val view = split ?: return
+        val width = SplitLayout.aaWidth(view.width, fraction)
+        if (refitting || !tracker.needsRefit(width)) return
+        // Never stop Android Auto mid-handshake: wait until it's streaming.
+        if (probe?.hasReceivedVideo != true) { main.postDelayed(refitCheck, SplitLayout.REFIT_DELAY_MS); return }
+        refitting = true
+        dev.caraalink.settings.AppSettings.setSplitAaFraction(this, fraction)
+        view.setAdjusting(true)
+        probe?.stop()
+        // Same pause as the car: Android Auto tears the old session down before a new one can start.
+        main.postDelayed({ if (split != null) attachSplitSession() }, 3500)
+    }
+
+    private fun endRefit() {
+        if (!refitting) return
+        refitting = false
+        split?.let { tracker.applied(SplitLayout.aaWidth(it.width, dev.caraalink.settings.AppSettings.splitAaFraction(this))) }
+        split?.setAdjusting(false)
+        checkRefit()
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        refitting = false
+        split?.release()
+        split = null
+        probe?.stop()
+        super.onDestroy()
     }
 
     @SuppressLint("ClickableViewAccessibility")

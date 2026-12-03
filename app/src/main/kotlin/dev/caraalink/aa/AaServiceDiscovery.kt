@@ -224,9 +224,10 @@ object AaServiceDiscovery {
         // FILL needs the full uncropped frame to crop from itself.
         // Split screen: Android Auto lays itself out for its own side, so it always needs the margins
         // for that side's shape, whatever the crop/fill settings say.
-        val carW = dev.caraalink.link.CarScreenInfo.width
-        val carH = dev.caraalink.link.CarScreenInfo.height
-        val splitArea = if (!preview && !portrait && AppSettings.splitEnabled(context) && carW > carH && carH > 0) {
+        // Car Preview stands in for the car with the phone's own (landscape) screen.
+        val carW = if (preview) metrics.widthPixels else dev.caraalink.link.CarScreenInfo.width
+        val carH = if (preview) metrics.heightPixels else dev.caraalink.link.CarScreenInfo.height
+        val splitArea = if (!portrait && AppSettings.splitEnabled(context) && carW > carH && carH > 0) {
             dev.caraalink.split.SplitLayout.aaArea(carW, carH, true, AppSettings.splitAaFraction(context))
         } else null
         val (widthMargin, heightMargin) = if (splitArea != null) {
