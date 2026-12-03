@@ -29,7 +29,7 @@ import dev.caraalink.ui.SupportDialog
 import dev.caraalink.support.SupportAsk
 import dev.caraalink.ui.theme.AaBridgeTheme
 
-enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY }
+enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY, SHORTCUTS }
 
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
 class MainActivity : ComponentActivity() {
@@ -81,7 +81,9 @@ class MainActivity : ComponentActivity() {
                         onOpenNearby = { openNearby(Screen.HOME) },
                         showSupportBanner = supportBanner,
                         onOpenSupport = { supportPopup = true },
+                        onOpenShortcuts = { screen = Screen.SHORTCUTS },
                     )
+                    Screen.SHORTCUTS -> dev.caraalink.ui.ShortcutsScreen(onBack = back)
                     Screen.SETTINGS -> SettingsScreen(
                         onBack = back,
                         onHelp = { fromSettings = true; screen = Screen.HELP },

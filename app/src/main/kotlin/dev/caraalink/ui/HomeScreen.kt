@@ -126,8 +126,16 @@ private fun stopLink(context: Context) {
 }
 
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit) {
+fun HomeScreen(
+    onOpenSettings: () -> Unit,
+    onOpenNearby: () -> Unit,
+    showSupportBanner: Boolean,
+    onOpenSupport: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+) {
     val context = LocalContext.current
+    var splitSheet by remember { mutableStateOf(false) }
+    var splitOn by remember { mutableStateOf(AppSettings.splitEnabled(context)) }
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
@@ -198,6 +206,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
+            Spacer(Modifier.height(20.dp))
+            SplitScreenRow(splitOn) { splitSheet = true }
             Spacer(Modifier.height(24.dp))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -226,6 +236,10 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             SendLogsLink()
         }
     }
+    if (splitSheet) SplitScreenSheet(
+        onDismiss = { splitSheet = false; splitOn = AppSettings.splitEnabled(context) },
+        onOpenShortcuts = onOpenShortcuts,
+    )
 }
 
 /** The main and secondary actions; each state offers its own next step. */
