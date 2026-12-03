@@ -222,7 +222,16 @@ object AaServiceDiscovery {
         // combination double-crops ("fill made it worse"). They're mutually
         // exclusive: FIT relies on the margin for a clean no-letterbox fit;
         // FILL needs the full uncropped frame to crop from itself.
-        val (widthMargin, heightMargin) = if (AppSettings.aaAutoCrop(context) && AppSettings.aaFillMode(context) == AppSettings.AaFillMode.FIT) {
+        // Split screen: Android Auto lays itself out for its own side, so it always needs the margins
+        // for that side's shape, whatever the crop/fill settings say.
+        val carW = dev.caraalink.link.CarScreenInfo.width
+        val carH = dev.caraalink.link.CarScreenInfo.height
+        val splitArea = if (!preview && !portrait && AppSettings.splitEnabled(context) && carW > carH && carH > 0) {
+            dev.caraalink.split.SplitLayout.aaArea(carW, carH, true, AppSettings.splitAaFraction(context))
+        } else null
+        val (widthMargin, heightMargin) = if (splitArea != null) {
+            autoMargin(resolution, splitArea.first, splitArea.second)
+        } else if (AppSettings.aaAutoCrop(context) && AppSettings.aaFillMode(context) == AppSettings.AaFillMode.FIT) {
             autoMargin(resolution, dev.caraalink.link.CarScreenInfo.width, dev.caraalink.link.CarScreenInfo.height)
         } else 0 to 0
         return Config(
