@@ -77,15 +77,16 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         reload()
     }
 
-    /** Back in the site's history, or to the tiles when there is none. */
-    fun back() {
-        val w = web ?: return
+    /** Back in the site's history, or to the tiles when there is none. False on the tiles: nothing to go back from. */
+    fun back(): Boolean {
+        val w = web ?: return false
         when {
             // Tell the page fullscreen ended; Chromium then calls onHideCustomView to take the view down.
             fullscreen != null -> fullscreenCallback?.onCustomViewHidden() ?: removeFullscreen()
             w.canGoBack() -> w.goBack()
             else -> closeSite()
         }
+        return true
     }
 
     fun closeSite() {

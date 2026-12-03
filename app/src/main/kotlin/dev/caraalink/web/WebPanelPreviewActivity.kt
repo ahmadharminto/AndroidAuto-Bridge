@@ -20,7 +20,7 @@ class WebPanelPreviewActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        panel?.back() ?: super.onBackPressed()
+        if (panel?.back() != true) super.onBackPressed()
     }
 
     override fun onDestroy() {
