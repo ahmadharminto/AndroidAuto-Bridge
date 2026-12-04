@@ -44,7 +44,7 @@
     <string name="settings">الإعدادات</string>
     <string name="help">المساعدة</string>
     <string name="setup_title">هيا نبدأ الإعداد</string>
-    <string name="setup_subtitle">مرة واحدة فقط، حوالي دقيقتين.</string>
+    <string name="setup_subtitle">مرة واحدة فقط، حوالي دقيقة واحدة.</string>
     <string name="setup_perm_title">اسمح بالإشعارات والموقع والميكروفون</string>
     <string name="setup_perm_body">الإشعارات تخبرك عندما يحتاج Android Auto لضغطة. الموقع لتفعيل الوضع الليلي. الميكروفون للأوامر الصوتية.</string>
     <string name="setup_perm_button">السماح</string>
