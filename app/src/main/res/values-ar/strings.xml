@@ -51,10 +51,6 @@
     <string name="setup_dev_title">فعّل وضع المطوّر في Android Auto</string>
     <string name="setup_dev_body">في إعدادات Android Auto، اضغط على Version (الإصدار) 10 مرات.</string>
     <string name="setup_dev_done">تم</string>
-    <string name="setup_server_title">شغّل خادم Android Auto</string>
-    <string name="setup_server_body">اضغط ⋮، ثم Start head unit server.</string>
-    <string name="setup_car_title">اتصل بسيارتك</string>
-    <string name="setup_car_body">وصّل الكابل، ثم اختر AA Bridge و«دائمًا». أو اتصل بدون كابل.</string>
     <string name="nearby_title">السيارات القريبة</string>
     <string name="nearby_looking">جارٍ البحث عن سيارتك…</string>
     <string name="nearby_tap">اضغط للاتصال</string>

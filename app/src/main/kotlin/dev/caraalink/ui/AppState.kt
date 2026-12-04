@@ -39,14 +39,17 @@ data class SetupProgress(
     val permissionsGranted: Boolean,
     val devModeConfirmed: Boolean,
     val serverRunning: Boolean,
-    val carConnectedOnce: Boolean,
 )
 
-/** First unfinished step, 1..4, or 5 when all are done. A running server proves developer mode is on. */
+/** [currentStep] once setup is finished. */
+const val SETUP_DONE = 3
+
+/**
+ * First unfinished step (1 or 2), or [SETUP_DONE]. A running server proves developer mode is on.
+ * Starting the server and connecting the car are left to Home, which already guides both.
+ */
 fun SetupProgress.currentStep(): Int = when {
     !permissionsGranted -> 1
     !(devModeConfirmed || serverRunning) -> 2
-    !serverRunning -> 3
-    !carConnectedOnce -> 4
-    else -> 5
+    else -> SETUP_DONE
 }
