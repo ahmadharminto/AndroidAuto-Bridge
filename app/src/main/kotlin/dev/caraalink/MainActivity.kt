@@ -29,7 +29,7 @@ import dev.caraalink.ui.SupportDialog
 import dev.caraalink.support.SupportAsk
 import dev.caraalink.ui.theme.AaBridgeTheme
 
-enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY }
+enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY, SHORTCUTS }
 
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
 class MainActivity : ComponentActivity() {
@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dev.caraalink.shortcuts.ShortcutIcons.fetchAutoIcons(this)
         // The app is always dark, so the system bar icons stay light even in the phone's light mode.
         enableEdgeToEdge(
             androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -75,18 +76,19 @@ class MainActivity : ComponentActivity() {
                 val openNearby = { from: Screen -> nearbyFrom = from; screen = Screen.NEARBY }
                 BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP) { back() }
                 when (screen) {
-                    Screen.SETUP -> SetupScreen(onDone = { screen = Screen.HOME }, onOpenNearby = { openNearby(Screen.SETUP) })
+                    Screen.SETUP -> SetupScreen(onDone = { screen = Screen.HOME })
                     Screen.HOME -> HomeScreen(
                         onOpenSettings = { screen = Screen.SETTINGS },
                         onOpenNearby = { openNearby(Screen.HOME) },
                         showSupportBanner = supportBanner,
                         onOpenSupport = { supportPopup = true },
+                        onOpenShortcuts = { screen = Screen.SHORTCUTS },
                     )
+                    Screen.SHORTCUTS -> dev.caraalink.ui.ShortcutsScreen(onBack = back)
                     Screen.SETTINGS -> SettingsScreen(
                         onBack = back,
                         onHelp = { fromSettings = true; screen = Screen.HELP },
                         onAbout = { fromSettings = true; screen = Screen.ABOUT },
-                        onSupport = { supportPopup = true },
                     )
                     Screen.HELP -> HelpScreen(onBack = back, onRunSetup = { fromSettings = false; screen = Screen.SETUP })
                     Screen.ABOUT -> AboutScreen(onBack = back)

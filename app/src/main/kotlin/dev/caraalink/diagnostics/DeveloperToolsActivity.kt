@@ -56,6 +56,12 @@ class DeveloperToolsActivity : Activity() {
         root.addView(button("Car Preview") {
             startActivity(Intent(this@DeveloperToolsActivity, dev.caraalink.aa.AaPreviewActivity::class.java))
         })
+        root.addView(button("Web panel preview") {
+            startActivity(Intent(this@DeveloperToolsActivity, dev.caraalink.web.WebPanelPreviewActivity::class.java))
+        })
+        root.addView(button("Split screen preview") {
+            startActivity(Intent(this@DeveloperToolsActivity, dev.caraalink.web.SplitPreviewActivity::class.java))
+        })
         root.addView(button("Connection diagnostics") {
             startActivity(Intent(this@DeveloperToolsActivity, ConnectionDiagnosticsActivity::class.java))
         })
@@ -153,7 +159,7 @@ class DeveloperToolsActivity : Activity() {
         startActivity(
             Intent.createChooser(
                 logger.shareFileIntent(file),
-                "Share AA Bridge logs",
+                "Share CarbitLink Bridge logs",
             )
         )
     }

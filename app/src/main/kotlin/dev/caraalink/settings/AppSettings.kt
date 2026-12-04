@@ -1,5 +1,7 @@
 package dev.caraalink.settings
 
+import dev.caraalink.split.AaSide
+import dev.caraalink.split.SplitLayout
 import dev.caraalink.wireless.RememberedCar
 import android.content.Context
 import androidx.preference.PreferenceManager
@@ -187,4 +189,17 @@ object AppSettings {
 
     fun updateAutoCheck(context: Context): Boolean =
         prefs(context).getBoolean("update_auto_check", true)
+
+    // Split screen: Android Auto beside the web shortcut panel. The fraction changes only when a re-fit
+    // reconnects Android Auto, because discovery and the car view both read it to size Android Auto.
+    fun splitEnabled(context: Context): Boolean = prefs(context).getBoolean("split_enabled", false)
+    fun setSplitEnabled(context: Context, value: Boolean) = prefs(context).edit().putBoolean("split_enabled", value).apply()
+    fun splitAaFraction(context: Context): Float =
+        SplitLayout.clamp(prefs(context).getFloat("split_aa_fraction", SplitLayout.DEFAULT_AA_FRACTION))
+    fun setSplitAaFraction(context: Context, value: Float) =
+        prefs(context).edit().putFloat("split_aa_fraction", SplitLayout.clamp(value)).apply()
+    fun splitAaSide(context: Context): AaSide =
+        if (prefs(context).getString("split_aa_side", "right") == "left") AaSide.LEFT else AaSide.RIGHT
+    fun setSplitAaSide(context: Context, side: AaSide) =
+        prefs(context).edit().putString("split_aa_side", if (side == AaSide.LEFT) "left" else "right").apply()
 }
