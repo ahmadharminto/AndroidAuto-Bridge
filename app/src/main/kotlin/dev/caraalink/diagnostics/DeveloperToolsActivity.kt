@@ -159,7 +159,7 @@ class DeveloperToolsActivity : Activity() {
         startActivity(
             Intent.createChooser(
                 logger.shareFileIntent(file),
-                "Share AA Bridge logs",
+                "Share CarbitLink Bridge logs",
             )
         )
     }
