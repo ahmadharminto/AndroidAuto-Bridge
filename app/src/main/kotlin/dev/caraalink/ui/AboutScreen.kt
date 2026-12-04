@@ -1,11 +1,12 @@
 package dev.caraalink.ui
 
 import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import dev.caraalink.ui.theme.Dash
 import androidx.compose.foundation.clickable
@@ -35,15 +36,15 @@ fun AboutScreen(onBack: () -> Unit) {
     SubScreen(stringResource(R.string.settings_about), onBack) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(24.dp))
+            // The launcher icon's art: a 108dp canvas whose centre 72dp is what launchers show.
             Box(
-                Modifier.size(72.dp).background(Dash.GlowTeal, RoundedCornerShape(22.dp)),
+                Modifier.size(72.dp).clip(RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_stat_bridge),
+                Image(
+                    painterResource(R.mipmap.ic_launcher_art),
                     contentDescription = null,
-                    tint = Dash.Teal,
-                    modifier = Modifier.size(42.dp),
+                    modifier = Modifier.requiredSize(108.dp),
                 )
             }
             Spacer(Modifier.height(16.dp))
