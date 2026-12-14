@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.caraalink.R
+import dev.caraalink.settings.AppSettings
 import dev.caraalink.shortcuts.Shortcut
 import dev.caraalink.shortcuts.ShortcutIcons
 import dev.caraalink.shortcuts.ShortcutStore
@@ -41,8 +42,11 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     private val title = text("", 16f, TEXT).apply { gravity = Gravity.CENTER; maxLines = 1 }
     private var web: CarWebView? = null
     private var keyboard: CarKeyboardView? = null
+    /** Where a video's fullscreen goes; the web panel itself when nothing bigger is offered. */
+    var fullscreenHost: FrameLayout? = null
     private var fullscreen: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private val fullscreenMode = barButton("") { toggleFullscreenMode() }
     private val storeListener: () -> Unit = { main.post { reload() } }
 
     init {
@@ -67,6 +71,7 @@ class WebPanelView(context: Context) : FrameLayout(context) {
             setBackgroundColor(BAR)
             addView(barButton("✕  " + context.getString(R.string.web_close)) { closeSite() })
             addView(title, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(fullscreenMode)
             addView(barButton("‹  " + context.getString(R.string.web_back)) { back() })
         }
         site.addView(bar, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(44)))
@@ -106,6 +111,19 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         if (ShortcutStore.listener === storeListener) ShortcutStore.listener = null
     }
 
+    /** Shown only where there is a choice: with no [fullscreenHost], fullscreen always means this panel. */
+    private fun showFullscreenMode() {
+        fullscreenMode.visibility = if (fullscreenHost == null) View.GONE else View.VISIBLE
+        fullscreenMode.text = context.getString(
+            if (AppSettings.videoFullscreenWhole(context)) R.string.web_fullscreen_whole else R.string.web_fullscreen_side,
+        )
+    }
+
+    private fun toggleFullscreenMode() {
+        AppSettings.setVideoFullscreenWhole(context, !AppSettings.videoFullscreenWhole(context))
+        showFullscreenMode()
+    }
+
     private fun reload() {
         shortcuts = ShortcutStore.load(context)
         (tiles.adapter as TileAdapter).notifyDataSetChanged()
@@ -124,13 +142,15 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         kb = CarKeyboardView(context, w) { kb.visibility = View.GONE }.apply { visibility = View.GONE }
         w.onEditableFocus = { editable -> kb.visibility = if (editable) View.VISIBLE else View.GONE }
         w.webChromeClient = object : WebChromeClient() {
-            // A video's fullscreen button fills the web panel (not the whole car screen).
+            // A video's fullscreen button fills [fullscreenHost] (the whole car screen) or this panel, as chosen.
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 removeFullscreen()
                 fullscreen = view
                 fullscreenCallback = callback
                 view.setBackgroundColor(Color.BLACK)
-                siteFrame.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                val whole = fullscreenHost?.takeIf { AppSettings.videoFullscreenWhole(context) }
+                (whole ?: siteFrame).addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                whole?.visibility = View.VISIBLE
             }
 
             override fun onHideCustomView() = removeFullscreen()
@@ -144,6 +164,7 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         web = w
         keyboard = kb
         title.text = shortcut.name
+        showFullscreenMode()
         tiles.visibility = View.GONE
         empty.visibility = View.GONE
         site.visibility = View.VISIBLE
@@ -151,7 +172,8 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun removeFullscreen() {
-        fullscreen?.let { siteFrame.removeView(it) }
+        fullscreen?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        fullscreenHost?.visibility = View.GONE
         fullscreen = null
         fullscreenCallback = null
     }

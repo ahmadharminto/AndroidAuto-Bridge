@@ -156,8 +156,8 @@ class CarDisplay(
 
     private fun checkRefit() {
         if (mode != Mode.SPLIT) return
-        if (aa == null) {
-            // No session to reconnect: the next one starts at this size.
+        if (aa == null || !AppSettings.splitRefit(context)) {
+            // No reconnect wanted or possible: the picture stays scaled, the next session starts at this size.
             AppSettings.setSplitAaFraction(context, splitFraction)
             refit.applied(SplitLayout.aaWidth(carWidth, splitFraction))
             return

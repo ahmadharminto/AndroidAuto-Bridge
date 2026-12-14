@@ -37,6 +37,8 @@ data class ConnectionSnapshot(
     val suggestion: NearbyDevice? = null,
     /** The car the wireless search is for; kept after NOT_FOUND or FAILED so Try again retries it. */
     val target: RememberedCar? = null,
+    /** The wireless attempt goes over the phone's hotspot, not Wi-Fi Direct. */
+    val hotspot: Boolean = false,
 )
 
 /**

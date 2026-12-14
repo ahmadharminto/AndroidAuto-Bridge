@@ -53,6 +53,7 @@ The app walks you through this the first time:
 4. Connect to your car:
    - **Cable:** plug the phone into the car's USB port, then choose AA Bridge and Always.
    - **Wireless:** tap Connect without a cable, then tap your car. Keep the car screen on the phone-link page.
+   - **Hotspot**, for car screens that only join Wi-Fi networks: turn on your phone's hotspot, connect the car screen to it, open the phone-link page, then tap Connect over hotspot.
 
 ## Every drive
 

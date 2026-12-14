@@ -53,3 +53,10 @@ fun SetupProgress.currentStep(): Int = when {
     !(devModeConfirmed || serverRunning) -> 2
     else -> SETUP_DONE
 }
+
+/** What some head units send as their brand when the maker never filled it in. */
+private const val PLACEHOLDER_CAR_BRAND = "test-car-brand"
+
+/** The owner's name for the car, else the head unit's own unless it is the placeholder. */
+fun carDisplayName(custom: String?, reported: String?): String? =
+    custom?.takeIf { it.isNotBlank() } ?: reported?.takeUnless { it.equals(PLACEHOLDER_CAR_BRAND, ignoreCase = true) }

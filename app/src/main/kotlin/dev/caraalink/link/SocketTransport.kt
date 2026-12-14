@@ -62,7 +62,7 @@ class SocketTransport(
         while (running.get()) {
             val socket = try { server.accept() } catch (e: IOException) { break }
             val iface = runCatching { java.net.NetworkInterface.getByInetAddress(socket.localAddress)?.name }.getOrNull()
-            if (!acceptsInterface(iface)) {
+            if (!acceptsInterface(iface) && !isHotspotCar(socket.inetAddress?.hostAddress, hotspotCar)) {
                 logger.log("refused tcp:$port from ${socket.remoteSocketAddress} on $iface")
                 runCatching { socket.close() }
                 continue
@@ -144,8 +144,14 @@ class SocketTransport(
     }
 
     companion object {
-        /** The car only reaches us over Wi-Fi Direct; anyone on the phone's other networks is refused. */
+        /** The car reaches us over Wi-Fi Direct, or as [hotspotCar]; anyone else on the phone's networks is refused. */
         internal fun acceptsInterface(name: String?): Boolean = name?.startsWith("p2p") == true
+
+        internal fun isHotspotCar(remote: String?, car: String?): Boolean = car != null && remote == car
+
+        /** The one address accepted outside Wi-Fi Direct: the car found on the phone's hotspot. */
+        @Volatile
+        var hotspotCar: String? = null
 
         const val PXC_PORT = 10922
         val PORTS = listOf(PXC_PORT, 10921, 10920)

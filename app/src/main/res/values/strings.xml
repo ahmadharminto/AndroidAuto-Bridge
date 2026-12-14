@@ -14,6 +14,8 @@
     <string name="split_off">Off</string>
     <string name="split_body">Android Auto on one side of the car screen, your web shortcuts on the other. Drag the divider to resize, tap ⇄ to swap sides.</string>
     <string name="split_shortcuts">Panel shortcuts</string>
+    <string name="split_refit">Refit Android Auto after resizing</string>
+    <string name="split_refit_body">Sharper fit, but Android Auto reconnects and playing media pauses.</string>
     <string name="split_done">Done</string>
     <string name="shortcuts_title">Shortcuts</string>
     <string name="shortcuts_add">+ Add shortcut</string>
@@ -60,6 +62,11 @@
     <string name="home_found_nearby">Found %1$s nearby</string>
     <string name="home_wifi_off_title">Turn on Wi-Fi</string>
     <string name="home_wifi_off_body">CarbitLink Bridge needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
+    <string name="home_connect_hotspot">Connect over hotspot</string>
+    <string name="home_hotspot_searching_body">Looking for your car on your hotspot… Keep the CarbitLink page open.</string>
+    <string name="home_hotspot_not_found_body">Turn on your phone\'s hotspot, connect the car screen to it, and keep the CarbitLink page open.</string>
+    <string name="web_fullscreen_whole">⛶  Whole</string>
+    <string name="web_fullscreen_side">⛶  Side</string>
     <string name="home_wifi_settings">Wi-Fi settings</string>
     <string name="home_disconnect">Disconnect</string>
     <string name="home_send_logs">Send logs</string>
@@ -91,6 +98,8 @@
     <string name="nearby_hint">Not listed? Make sure the car screen is on and showing the phone-link page.</string>
     <string name="nearby_permission_title">Allow Nearby devices</string>
     <string name="nearby_permission_body">CarbitLink Bridge needs Nearby devices to find your car.</string>
+    <string name="settings_car_name">Car name</string>
+    <string name="settings_car_name_auto">From the head unit</string>
     <string name="settings_wireless_car">Wireless car</string>
     <string name="settings_forget">Forget</string>
     <string name="settings_updates">Check for updates</string>
@@ -103,7 +112,7 @@
     <string name="help_ask_q">My phone asks which app to open</string>
     <string name="help_ask_a">Choose CarbitLink Bridge, then Always. It won\'t ask again.</string>
     <string name="help_setup_again">Run setup again</string>
-    <string name="made_by">Made by GhostProtocol, assisted by Claude</string>
+    <string name="made_by">Enhanced by GhostProtocol, assisted by Claude</string>
     <string name="about_credit">Based on CarAALink by JObersi10</string>
     <string name="about_credit_aa_bridge">and AA Bridge by Ali Morgan</string>
     <string name="about_license">Free and open source, GPL-3.0</string>
@@ -130,17 +139,4 @@
     <string name="link_cable_short">Cable</string>
 
     <!-- Support ask: Arabic on every phone, so these have no translations. -->
-    <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
-    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل AA Bridge، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
-    <string name="support_action" translatable="false">ادعم AA Bridge</string>
-    <string name="support_not_now" translatable="false">مش دلوقتي</string>
-    <string name="support_already" translatable="false">دعمت قبل كده</string>
-    <string name="support_thanks" translatable="false">شكرًا إنك دعمت AA Bridge.</string>
-    <string name="support_banner" translatable="false">لو الابلكيشن ساعدك، ادعمه بتمن فنجان قهوة</string>
-    <string name="support_instapay" translatable="false">InstaPay (داخل مصر)</string>
-    <string name="support_paypal" translatable="false">PayPal (خارج مصر)</string>
-    <string name="support_not_in_egypt" translatable="false">مش في مصر؟</string>
-    <string name="support_in_egypt" translatable="false">في مصر؟</string>
-    <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
-    <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
 </resources>

@@ -27,6 +27,11 @@
     <string name="home_found_nearby">تم العثور على %1$s بالقرب منك</string>
     <string name="home_wifi_off_title">شغّل الواي فاي</string>
     <string name="home_wifi_off_body">يحتاج CarbitLink Bridge إلى تشغيل الواي فاي للوصول إلى سيارتك. لا داعي للاتصال بأي شبكة.</string>
+    <string name="home_connect_hotspot">الاتصال عبر نقطة الاتصال</string>
+    <string name="home_hotspot_searching_body">جارٍ البحث عن سيارتك على نقطة الاتصال… اترك صفحة CarbitLink مفتوحة.</string>
+    <string name="home_hotspot_not_found_body">شغّل نقطة الاتصال في هاتفك، ووصّل شاشة السيارة بها، واترك صفحة CarbitLink مفتوحة.</string>
+    <string name="web_fullscreen_whole">⛶  الشاشة كلها</string>
+    <string name="web_fullscreen_side">⛶  هذا الجانب</string>
     <string name="home_wifi_settings">إعدادات الواي فاي</string>
     <string name="home_disconnect">قطع الاتصال</string>
     <string name="home_send_logs">إرسال السجلات</string>
@@ -58,6 +63,8 @@
     <string name="nearby_hint">لا تظهر؟ تأكد أن شاشة السيارة تعمل وتعرض صفحة ربط الهاتف.</string>
     <string name="nearby_permission_title">السماح بالأجهزة القريبة</string>
     <string name="nearby_permission_body">يحتاج CarbitLink Bridge إلى إذن الأجهزة القريبة للعثور على سيارتك.</string>
+    <string name="settings_car_name">اسم السيارة</string>
+    <string name="settings_car_name_auto">من شاشة السيارة</string>
     <string name="settings_wireless_car">السيارة اللاسلكية</string>
     <string name="settings_forget">إزالة</string>
     <string name="settings_updates">البحث عن تحديثات</string>
@@ -70,7 +77,7 @@
     <string name="help_ask_q">الهاتف يسألني أي تطبيق أفتح</string>
     <string name="help_ask_a">اختر CarbitLink Bridge ثم «دائمًا». لن يسألك مرة أخرى.</string>
     <string name="help_setup_again">إعادة الإعداد</string>
-    <string name="made_by">من تطوير GhostProtocol بمساعدة Claude</string>
+    <string name="made_by">من تحسين GhostProtocol بمساعدة Claude</string>
     <string name="about_credit">مبني على CarAALink من تطوير JObersi10</string>
     <string name="about_credit_aa_bridge">و AA Bridge من تطوير Ali Morgan</string>
     <string name="about_license">مجاني ومفتوح المصدر، برخصة GPL-3.0</string>

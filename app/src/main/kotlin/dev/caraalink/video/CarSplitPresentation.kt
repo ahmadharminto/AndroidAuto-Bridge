@@ -69,6 +69,11 @@ class CarSplitView(
     private var aaView: View? = null
     private val web = WebPanelView(context)
     private val divider = SplitDividerView(context)
+    /** A website's fullscreen video covers both sides; Android Auto keeps running underneath. */
+    private val fullscreen = FrameLayout(context).apply {
+        visibility = View.GONE
+        isClickable = true // Touches beside the video must not reach Android Auto below.
+    }
     private var dragging = false
     private var downX = 0f
     private var moved = false
@@ -76,6 +81,8 @@ class CarSplitView(
     init {
         addView(web)
         addView(divider)
+        addView(fullscreen)
+        web.fullscreenHost = fullscreen
     }
 
     /** Swap what Android Auto's side shows. A live session replacing another keeps the old frame up until the new one draws. */
@@ -145,7 +152,9 @@ class CarSplitView(
 
     /** Touches near the divider drag it; a tap on the ⇄ button swaps sides. Everything else goes to the panes. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && abs(ev.x - gapCenter()) <= GRAB_PX) {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && fullscreen.visibility != View.VISIBLE &&
+            abs(ev.x - gapCenter()) <= GRAB_PX
+        ) {
             dragging = true
             moved = false
             downX = ev.x

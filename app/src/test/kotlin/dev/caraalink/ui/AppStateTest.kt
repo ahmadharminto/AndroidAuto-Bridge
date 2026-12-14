@@ -72,4 +72,13 @@ class AppStateTest {
         assertEquals(picked, carToRetry(ConnectionSnapshot(target = picked), remembered))
         assertEquals(remembered, carToRetry(ConnectionSnapshot(), remembered))
     }
+
+    @Test
+    fun carNamePrefersTheOwnersAndHidesThePlaceholder() {
+        assertEquals("My Car", carDisplayName("My Car", "test-car-brand"))
+        assertEquals("Geely", carDisplayName(null, "Geely"))
+        assertEquals("Geely", carDisplayName("  ", "Geely"))
+        assertEquals(null, carDisplayName(null, "test-car-brand"))
+        assertEquals(null, carDisplayName(null, null))
+    }
 }

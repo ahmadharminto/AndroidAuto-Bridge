@@ -36,6 +36,7 @@ import dev.caraalink.wireless.CarHello
 import dev.caraalink.wireless.CarMatch
 import dev.caraalink.wireless.NearbyDevice
 import dev.caraalink.wireless.RememberedCar
+import dev.caraalink.wireless.HotspotCar
 import dev.caraalink.wireless.WirelessLink
 import dev.caraalink.wireless.findCar
 import java.net.InetAddress
@@ -85,6 +86,9 @@ class UsbLinkForegroundService : Service() {
     private var wirelessStreamed = false
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
+    private var hotspot = false
+    private var hotspotSearch: Thread? = null
+    private var hotspotMonitor: Thread? = null
 
     private val stateListener: (ConnectionSnapshot) -> Unit = {
         updateNotification(it)
@@ -155,6 +159,7 @@ class UsbLinkForegroundService : Service() {
                     ?: AppSettings.wirelessCar(this)
                 beginWireless(target)
             }
+            ACTION_START_HOTSPOT -> beginHotspot()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -231,13 +236,13 @@ class UsbLinkForegroundService : Service() {
             session?.stop()
             session = null
         }
-        ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
+        ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null, hotspot = false) }
         Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
         sniffer?.stop()
         adbProbe?.stop()
         session?.stop()
         lateinit var s: CarSession
-        s = CarSession(this, accessory, showSupportPage = supportPageDue(fresh)) { reason ->
+        s = CarSession(this, accessory) { reason ->
             handler.post {
                 Log.i(TAG, "session ended: $reason")
                 // A replaced session's end must not stop the service under the new one.
@@ -356,18 +361,118 @@ class UsbLinkForegroundService : Service() {
         wirelessStreamed = false
         ConnectionStateHolder.update {
             it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
-                phase = ConnectionPhase.DISCONNECTED, target = target)
+                phase = ConnectionPhase.DISCONNECTED, target = target, hotspot = false)
         }
         startWirelessSession(fresh = true)
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
         armWirelessTimeout(SEARCH_TIMEOUT_MS) { endWireless(WirelessPhase.NOT_FOUND) }
     }
 
+    // --- hotspot: the car joins the phone's network and is found by trying its subnet ---
+
+    private fun beginHotspot() {
+        startForegroundWithMic()
+        if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
+            wirelessLog.log("start hotspot ignored: cable session active")
+            if (session == null) stopSelfCleanly()
+            return
+        }
+        wirelessLog.log("start hotspot: looking for the car")
+        stopping = false
+        acquireWakeLock()
+        closeWireless(disconnect = true)
+        hotspot = true
+        wirelessStreamed = false
+        ConnectionStateHolder.update {
+            it.copy(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING, suggestion = null,
+                phase = ConnectionPhase.DISCONNECTED, target = null, hotspot = true)
+        }
+        startWirelessSession(fresh = true)
+        searchHotspot()
+        armWirelessTimeout(SEARCH_TIMEOUT_MS) { endWireless(WirelessPhase.NOT_FOUND) }
+    }
+
+    private fun searchHotspot(delayMs: Long = 0) {
+        hotspotSearch?.interrupt()
+        val search = Thread({
+            try {
+                Thread.sleep(delayMs)
+                while (!Thread.currentThread().isInterrupted) {
+                    val car = HotspotCar.find(this)
+                    if (car != null) {
+                        val me = Thread.currentThread()
+                        handler.post { if (hotspotSearch === me) onHotspotCar(car) else car.socket.close() }
+                        return@Thread
+                    }
+                    Thread.sleep(HOTSPOT_RESCAN_MS)
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "hotspot-search")
+        hotspotSearch = search
+        search.start()
+    }
+
+    private fun onHotspotCar(car: HotspotCar.Found) {
+        wirelessLog.log("car on the hotspot at ${car.host}:${car.port}")
+        carHost = car.host to car.local
+        SocketTransport.hotspotCar = car.host
+        if (ConnectionStateHolder.snapshot.wireless == WirelessPhase.SEARCHING) {
+            ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.CONNECTING) }
+            armWirelessTimeout(CONNECT_TIMEOUT_MS) { onAttemptFailed() }
+        }
+        sendHello(car.host, car.local, car.socket, car.port)
+    }
+
+    private fun forgetHotspotCar() {
+        hotspotMonitor?.interrupt()
+        hotspotMonitor = null
+        carHost = null
+        SocketTransport.hotspotCar = null
+    }
+
+    /** The car stopped answering or closed mid-drive: look for it again inside the reconnect window. */
+    private fun reconnectHotspot() {
+        wirelessLog.log("link lost -- reconnecting for up to ${RECONNECT_WINDOW_MS / 1000}s")
+        forgetHotspotCar()
+        wirelessStreamed = false
+        reconnectUntil = android.os.SystemClock.elapsedRealtime() + RECONNECT_WINDOW_MS
+        ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.RECONNECTING) }
+        startWirelessSession()
+        searchHotspot(HOTSPOT_RESCAN_MS)
+        armWirelessTimeout(RECONNECT_WINDOW_MS) { endWireless(WirelessPhase.IDLE) }
+    }
+
+    private fun watchHotspotCar(host: String) {
+        hotspotMonitor?.interrupt()
+        val monitor = Thread({
+            try {
+                var misses = 0
+                // Silence only means something once the car has answered: some never reply to ping.
+                var answered = false
+                while (misses < HOTSPOT_MAX_MISSES) {
+                    Thread.sleep(HOTSPOT_PING_MS)
+                    if (HotspotCar.answersPing(host)) {
+                        answered = true
+                        misses = 0
+                    } else if (answered) {
+                        misses++
+                    }
+                }
+                val me = Thread.currentThread()
+                handler.post { if (hotspotMonitor === me) reconnectHotspot() }
+            } catch (_: InterruptedException) {
+            }
+        }, "hotspot-monitor")
+        hotspotMonitor = monitor
+        monitor.start()
+    }
+
     private fun startWirelessSession(fresh: Boolean = false) {
         session?.stop()
         session = null
         lateinit var s: CarSession
-        s = CarSession(this, null, keepAndroidAuto = true, showSupportPage = supportPageDue(fresh)) { reason -> handler.post { if (session === s) onWirelessSessionEnded(reason) } }
+        s = CarSession(this, null, keepAndroidAuto = true) { reason -> handler.post { if (session === s) onWirelessSessionEnded(reason) } }
         session = s
         s.startWireless()
     }
@@ -427,11 +532,12 @@ class UsbLinkForegroundService : Service() {
     }
 
     /** Our own name first; CarbitLink's only if the car hasn't connected back within 3 s. */
-    private fun sendHello(host: String, local: InetAddress?) {
+    private fun sendHello(host: String, local: InetAddress?, open: java.net.Socket? = null, port: Int = CarHello.PORT) {
         Thread({
             val before = SocketTransport.accepted
             for ((label, pkg) in listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)) {
-                val answered = CarHello.send(host, local, pkg)
+                // The first hello goes on the hotspot search's own connection, when there is one.
+                val answered = if (open != null && !open.isClosed) CarHello.exchange(open, pkg) else CarHello.send(host, local, pkg, port)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
                 while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
                 if (SocketTransport.accepted > before) {
@@ -452,6 +558,11 @@ class UsbLinkForegroundService : Service() {
             return
         }
         wirelessLog.log("attempt failed -- scanning again inside the reconnect window")
+        if (hotspot) {
+            forgetHotspotCar()
+            searchHotspot(HOTSPOT_RESCAN_MS)
+            return
+        }
         connectingTo = null
         carHost = null
         wirelessLink?.disconnect()
@@ -459,6 +570,16 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun onWirelessStreaming() {
+        if (hotspot) {
+            val host = carHost?.first ?: return
+            cancelWirelessTimeout()
+            reconnectUntil = 0L
+            wirelessStreamed = true
+            ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.IDLE) }
+            wirelessLog.log("streaming over the hotspot")
+            watchHotspotCar(host)
+            return
+        }
         val target = wirelessTarget ?: return
         cancelWirelessTimeout()
         reconnectUntil = 0L
@@ -471,8 +592,19 @@ class UsbLinkForegroundService : Service() {
     /** The car closed its connections; a group that is still up gets a fresh session and one more hello. */
     private fun onWirelessSessionEnded(reason: String) {
         session = null
-        if (stopping || wirelessLink == null) return
+        if (stopping || (wirelessLink == null && !hotspot)) return
         wirelessLog.log("wireless session ended: $reason")
+        if (hotspot) {
+            // Search again rather than reuse the address: a car that restarted may have a new one.
+            if (wirelessStreamed) {
+                reconnectHotspot()
+            } else {
+                forgetHotspotCar()
+                startWirelessSession()
+                searchHotspot(HOTSPOT_RESCAN_MS)
+            }
+            return
+        }
         val host = carHost ?: return
         startWirelessSession()
         sendHello(host.first, host.second)
@@ -492,6 +624,10 @@ class UsbLinkForegroundService : Service() {
             it.close()
         }
         wirelessLink = null
+        hotspot = false
+        hotspotSearch?.interrupt()
+        hotspotSearch = null
+        forgetHotspotCar()
         wirelessTarget = null
         connectingTo = null
         carHost = null
@@ -523,11 +659,6 @@ class UsbLinkForegroundService : Service() {
             .build()
         runCatching { getSystemService(NotificationManager::class.java).notify(OPEN_TO_RECONNECT_ID, n) }
     }
-
-    /** Reconnects pass fresh=false, so a drive that's already going never gets the page. */
-    private fun supportPageDue(fresh: Boolean): Boolean = fresh && dev.caraalink.aa.AaSessionProbe.active == null &&
-        dev.caraalink.support.SupportAsk.isDue(AppSettings.supportHelped(this), AppSettings.supported(this),
-            AppSettings.supportCarPageShownAt(this), System.currentTimeMillis(), dev.caraalink.support.SupportAsk.CAR_PAGE_INTERVAL_MS)
 
     /** Transport-level read/write failure, as opposed to a clean close or a real unplug. */
     private fun isTransportIoFailure(reason: String): Boolean =
@@ -628,7 +759,8 @@ class UsbLinkForegroundService : Service() {
         )
 
         // Drivers see this on every drive, so plain words; the raw error stays in the logs.
-        val carName = wirelessTarget?.name ?: snapshot.carName ?: ""
+        val carName = AppSettings.customCarName(this)
+            ?: wirelessTarget?.name ?: dev.caraalink.ui.carDisplayName(null, snapshot.carName) ?: getString(R.string.nearby_your_car)
         val statusText = when {
             snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.RECONNECTING ->
                 getString(R.string.fgs_reconnecting_wireless, carName)
@@ -668,6 +800,9 @@ class UsbLinkForegroundService : Service() {
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
         private const val HELLO_WAIT_MS = 3_000L
+        private const val HOTSPOT_RESCAN_MS = 2_000L
+        private const val HOTSPOT_PING_MS = 10_000L
+        private const val HOTSPOT_MAX_MISSES = 3
 
         const val ACTION_START_SNIFFER = "dev.caraalink.service.action.START_SNIFFER"
         const val ACTION_START_ADB_PROBE = "dev.caraalink.service.action.START_ADB_PROBE"
@@ -682,6 +817,7 @@ class UsbLinkForegroundService : Service() {
             if (now < reconnectUntil) null else WirelessPhase.FAILED
 
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
+        const val ACTION_START_HOTSPOT = "dev.caraalink.service.action.START_HOTSPOT"
         const val EXTRA_CAR_ADDRESS = "car_address"
         const val EXTRA_CAR_NAME = "car_name"
     }
