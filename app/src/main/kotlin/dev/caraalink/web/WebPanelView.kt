@@ -48,6 +48,9 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private val fullscreenMode = barButton("") { toggleFullscreenMode() }
     private val storeListener: () -> Unit = { main.post { reload() } }
+    private val backdrop = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
+    private val scrim = View(context).apply { setBackgroundColor(Color.argb(110, 0, 0, 0)); visibility = View.GONE }
+    private val backgroundListener: () -> Unit = { main.post { showBackdrop(); (tiles.adapter as TileAdapter).notifyDataSetChanged() } }
 
     init {
         setBackgroundColor(BACKGROUND)
@@ -62,6 +65,8 @@ class WebPanelView(context: Context) : FrameLayout(context) {
             adapter = TileAdapter()
             setOnItemClickListener { _, _, position, _ -> shortcuts.getOrNull(position)?.let(::open) }
         }
+        addView(backdrop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(tiles, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(empty, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
@@ -79,6 +84,8 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         addView(site, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         ShortcutStore.listener = storeListener
+        PanelBackground.listener = backgroundListener
+        showBackdrop()
         reload()
         // The default shortcuts get their sites' own icons once there's internet; the tiles refresh when they land.
         ShortcutIcons.fetchAutoIcons(context)
@@ -109,6 +116,7 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     fun release() {
         closeSite()
         if (ShortcutStore.listener === storeListener) ShortcutStore.listener = null
+        if (PanelBackground.listener === backgroundListener) PanelBackground.listener = null
     }
 
     /** Shown only where there is a choice: with no [fullscreenHost], fullscreen always means this panel. */
@@ -122,6 +130,13 @@ class WebPanelView(context: Context) : FrameLayout(context) {
     private fun toggleFullscreenMode() {
         AppSettings.setVideoFullscreenWhole(context, !AppSettings.videoFullscreenWhole(context))
         showFullscreenMode()
+    }
+
+    private fun showBackdrop() {
+        val bitmap = PanelBackground.load(context)
+        backdrop.setImageBitmap(bitmap)
+        backdrop.visibility = if (bitmap != null) View.VISIBLE else View.GONE
+        scrim.visibility = backdrop.visibility
     }
 
     private fun reload() {
@@ -189,7 +204,8 @@ class WebPanelView(context: Context) : FrameLayout(context) {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(8), dp(14), dp(8), dp(12))
-        background = rounded(CARD, 14)
+        // A little see-through when a photo sits behind, so it still reads as a picture.
+        background = rounded(if (backdrop.visibility == View.VISIBLE) (CARD and 0xFFFFFF) or 0xD9000000.toInt() else CARD, 14)
         val size = dp(64)
         val bitmap = s.iconFile?.let { BitmapFactory.decodeFile(ShortcutIcons.file(context, it).path) }
         val icon: View = if (bitmap != null) {

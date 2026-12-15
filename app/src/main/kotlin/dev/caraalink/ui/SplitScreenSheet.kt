@@ -1,5 +1,10 @@
 package dev.caraalink.ui
 
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +45,8 @@ import dev.caraalink.R
 import dev.caraalink.aa.AaReconnectBus
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.ui.theme.Dash
+import dev.caraalink.web.PanelBackground
+import kotlin.concurrent.thread
 
 /** Home screen row for split screen: shows On/Off and opens [SplitScreenSheet]. */
 @Composable
@@ -107,6 +114,23 @@ fun SplitScreenSheet(onDismiss: () -> Unit, onOpenShortcuts: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(12.dp))
+            var hasBackground by remember { mutableStateOf(PanelBackground.exists(context)) }
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                if (uri != null) thread(name = "panel-background") {
+                    val ok = PanelBackground.setFrom(context, uri)
+                    Handler(Looper.getMainLooper()).post { hasBackground = ok || hasBackground }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.split_background), color = Dash.Text, modifier = Modifier.weight(1f))
+                TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    Text(stringResource(R.string.split_background_choose), color = Dash.Teal, fontWeight = FontWeight.Bold)
+                }
+                if (hasBackground) TextButton(onClick = { PanelBackground.clear(context); hasBackground = false }) {
+                    Text(stringResource(R.string.split_background_remove), color = Dash.Muted)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             val rowShape = RoundedCornerShape(14.dp)
             Row(
                 Modifier.fillMaxWidth().clip(rowShape).background(Dash.Background).border(1.dp, Dash.TileBorder, rowShape)
