@@ -16,6 +16,8 @@
     <string name="split_shortcuts">Panel shortcuts</string>
     <string name="split_refit">Refit Android Auto after resizing</string>
     <string name="split_refit_body">Sharper fit, but Android Auto reconnects and playing media pauses.</string>
+    <string name="split_fit">Fit Android Auto to the new size</string>
+    <string name="split_fit_body">You resized the split screen. Reloading pauses media for a moment.</string>
     <string name="split_done">Done</string>
     <string name="shortcuts_title">Shortcuts</string>
     <string name="shortcuts_add">+ Add shortcut</string>

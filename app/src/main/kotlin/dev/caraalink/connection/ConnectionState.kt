@@ -39,6 +39,8 @@ data class ConnectionSnapshot(
     val target: RememberedCar? = null,
     /** The wireless attempt goes over the phone's hotspot, not Wi-Fi Direct. */
     val hotspot: Boolean = false,
+    /** The split divider moved since Android Auto last connected, so its picture is scaled, not fitted. */
+    val splitStale: Boolean = false,
 )
 
 /**

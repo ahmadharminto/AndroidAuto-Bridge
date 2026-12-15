@@ -212,6 +212,10 @@ fun HomeScreen(
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
             Spacer(Modifier.height(20.dp))
+            if (splitOn && connection.splitStale) {
+                FitTile { dev.caraalink.aa.AaReconnectBus.onFitSplit?.invoke() }
+                Spacer(Modifier.height(12.dp))
+            }
             SplitScreenRow(splitOn) { splitSheet = true }
             Spacer(Modifier.height(24.dp))
         }
@@ -289,6 +293,28 @@ fun SendLogsLink() {
             runCatching { withContext(Dispatchers.IO) { DiagnosticLogger(context, "app").shareAllLogsIntent() } }
                 .onSuccess { context.startActivity(Intent.createChooser(it, null)) }
                 .onFailure { Toast.makeText(context, it.toString(), Toast.LENGTH_LONG).show() }
+        }
+    }
+}
+
+/** The divider moved while Android Auto stayed connected: one tap reconnects it at the new size. */
+@Composable
+private fun FitTile(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.Tile)
+            .border(1.dp, Dash.Teal.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = Dash.Teal)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(stringResource(R.string.split_fit), color = Dash.Text, style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.split_fit_body), color = Dash.Muted, fontSize = 12.sp)
         }
     }
 }

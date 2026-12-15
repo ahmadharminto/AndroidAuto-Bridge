@@ -158,6 +158,7 @@ class CarSession(
         pollThread = null
         AndroidAutoServer.cancelNeedsTap(context)
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = null
+        dev.caraalink.aa.AaReconnectBus.onFitSplit = null
         // Closing an Android Auto connection mid-handshake wedges its server ("Already connected" later).
         if (!keepAndroidAuto) dev.caraalink.aa.AaSessionProbe.active?.stop()
         aaDecoder?.stop()
@@ -382,6 +383,7 @@ class CarSession(
         // No mid-session resolution/DPI renegotiation exists in AA (confirmed,
         // see roadmap.md) -- the only way to apply a changed video setting is
         // a full reconnect, so arm the bus SettingsActivity signals through.
+        dev.caraalink.aa.AaReconnectBus.onFitSplit = { display.fitNow() }
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = {
             logger.log("AA video settings changed -- reconnecting session")
             // A tick before the reopen would take the stopped session for an exit and stay on Closed.

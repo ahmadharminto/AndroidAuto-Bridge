@@ -12,6 +12,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
+import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.split.RefitTracker
 import dev.caraalink.split.SplitLayout
@@ -122,8 +123,20 @@ class CarDisplay(
 
     fun setAdjusting(show: Boolean) = main.post { (presentation as? CarSplitPresentation)?.setAdjusting(show) }
 
+    private fun setStale(stale: Boolean) {
+        if (ConnectionStateHolder.snapshot.splitStale != stale) ConnectionStateHolder.update { it.copy(splitStale = stale) }
+    }
+
+    /** The phone's "fit" button: reconnect Android Auto at the width the divider is at now. */
+    fun fitNow(): Unit { main.post {
+        if (mode == Mode.SPLIT && aa != null && onRefit?.invoke(splitFraction) != true) {
+            // Not streaming yet; the button stays until a re-fit starts.
+            main.postDelayed({ fitNow() }, SplitLayout.REFIT_DELAY_MS)
+        }
+    } }
+
     /** A re-fit is underway: the divider may keep moving, but no second reconnect starts until [refitApplied]. */
-    fun refitStarted() = main.post { refit.inProgress = true }
+    fun refitStarted() = main.post { refit.inProgress = true; setStale(false) }
 
     /** The re-fit reconnected at the saved fraction; re-fit once more if the divider moved again meanwhile. */
     fun refitApplied() = main.post {
@@ -156,10 +169,17 @@ class CarDisplay(
 
     private fun checkRefit() {
         if (mode != Mode.SPLIT) return
-        if (aa == null || !AppSettings.splitRefit(context)) {
-            // No reconnect wanted or possible: the picture stays scaled, the next session starts at this size.
+        if (aa == null) {
+            // No session to reconnect: the next one starts at this size.
             AppSettings.setSplitAaFraction(context, splitFraction)
             refit.applied(SplitLayout.aaWidth(carWidth, splitFraction))
+            setStale(false)
+            return
+        }
+        if (!AppSettings.splitRefit(context)) {
+            // The picture stays scaled; the phone offers a button to reconnect at this size.
+            AppSettings.setSplitAaFraction(context, splitFraction)
+            setStale(refit.needsRefit(SplitLayout.aaWidth(carWidth, splitFraction)))
             return
         }
         if (refit.needsRefit(SplitLayout.aaWidth(carWidth, splitFraction))) {
@@ -216,6 +236,7 @@ class CarDisplay(
     fun release() = main.post {
         main.removeCallbacks(refitCheck)
         onRefit = null
+        setStale(false)
         presentation?.dismiss()
         presentation = null
         carDisplay?.release()
