@@ -37,6 +37,10 @@ data class ConnectionSnapshot(
     val suggestion: NearbyDevice? = null,
     /** The car the wireless search is for; kept after NOT_FOUND or FAILED so Try again retries it. */
     val target: RememberedCar? = null,
+    /** The wireless attempt goes over the phone's hotspot, not Wi-Fi Direct. */
+    val hotspot: Boolean = false,
+    /** The split divider moved since Android Auto last connected, so its picture is scaled, not fitted. */
+    val splitStale: Boolean = false,
 )
 
 /**

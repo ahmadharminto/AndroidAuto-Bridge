@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets `adb shell am start` open the web panel preview for testing. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity
+            android:name="dev.caraalink.web.WebPanelPreviewActivity"
+            android:exported="true"
+            tools:replace="android:exported" />
+        <activity
+            android:name="dev.caraalink.web.SplitPreviewActivity"
+            android:exported="true"
+            tools:replace="android:exported" />
+        <activity
+            android:name="dev.caraalink.aa.AaPreviewActivity"
+            android:exported="true"
+            tools:replace="android:exported" />
+    </application>
+</manifest>

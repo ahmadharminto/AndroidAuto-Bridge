@@ -20,11 +20,12 @@ class AppStateTest {
 
     @Test
     fun setupSteps() {
-        assertEquals(1, SetupProgress(false, false, false, false).currentStep())
-        assertEquals(2, SetupProgress(true, false, false, false).currentStep())
-        assertEquals(3, SetupProgress(true, true, false, false).currentStep())
-        assertEquals(4, SetupProgress(true, false, true, false).currentStep())
-        assertEquals(5, SetupProgress(true, false, true, true).currentStep())
+        assertEquals(1, SetupProgress(false, false, false).currentStep())
+        assertEquals(1, SetupProgress(false, true, true).currentStep())
+        assertEquals(2, SetupProgress(true, false, false).currentStep())
+        // Done after developer mode: starting the server and connecting are shown on Home.
+        assertEquals(SETUP_DONE, SetupProgress(true, true, false).currentStep())
+        assertEquals(SETUP_DONE, SetupProgress(true, false, true).currentStep())
     }
 
     @Test
@@ -70,5 +71,14 @@ class AppStateTest {
         val remembered = dev.caraalink.wireless.RememberedCar("Car A", "02:aa:aa:aa:aa:aa")
         assertEquals(picked, carToRetry(ConnectionSnapshot(target = picked), remembered))
         assertEquals(remembered, carToRetry(ConnectionSnapshot(), remembered))
+    }
+
+    @Test
+    fun carNamePrefersTheOwnersAndHidesThePlaceholder() {
+        assertEquals("My Car", carDisplayName("My Car", "test-car-brand"))
+        assertEquals("Geely", carDisplayName(null, "Geely"))
+        assertEquals("Geely", carDisplayName("  ", "Geely"))
+        assertEquals(null, carDisplayName(null, "test-car-brand"))
+        assertEquals(null, carDisplayName(null, null))
     }
 }

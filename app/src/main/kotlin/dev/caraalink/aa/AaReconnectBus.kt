@@ -13,4 +13,8 @@ package dev.caraalink.aa
 object AaReconnectBus {
     @Volatile
     var onVideoSettingsChanged: (() -> Unit)? = null
+
+    /** Reconnect Android Auto at the split width now on the car screen; set while a session is active. */
+    @Volatile
+    var onFitSplit: (() -> Unit)? = null
 }

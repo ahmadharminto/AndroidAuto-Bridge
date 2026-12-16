@@ -3,6 +3,7 @@ package dev.caraalink.link
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 
@@ -10,7 +11,8 @@ class CarSessionServerCheckTest {
 
     @Test
     fun `detects a listening server without connecting to it`() {
-        ServerSocket(0).use { server ->
+        // Bind loopback like AA's server: macOS lets a 127.0.0.1 bind share a port held on the wildcard address.
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { server ->
             assertTrue(CarSession.isListening(server.localPort))
 
             server.soTimeout = 300

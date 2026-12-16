@@ -116,7 +116,7 @@ object AaServiceDiscovery {
          */
         val widthMargin: Int = 0,
         val heightMargin: Int = 0,
-        val displayName: String = "AA Bridge",
+        val displayName: String = "CarbitLink Bridge",
         val driverPosition: Int = DRIVER_POSITION_LEFT,
         /** Declare only the required system sink, so AA plays media and guidance on the phone itself. */
         val phoneMediaAudio: Boolean = false,
@@ -222,7 +222,17 @@ object AaServiceDiscovery {
         // combination double-crops ("fill made it worse"). They're mutually
         // exclusive: FIT relies on the margin for a clean no-letterbox fit;
         // FILL needs the full uncropped frame to crop from itself.
-        val (widthMargin, heightMargin) = if (AppSettings.aaAutoCrop(context) && AppSettings.aaFillMode(context) == AppSettings.AaFillMode.FIT) {
+        // Split screen: Android Auto lays itself out for its own side, so it always needs the margins
+        // for that side's shape, whatever the crop/fill settings say.
+        // Car Preview stands in for the car with the phone's own (landscape) screen.
+        val carW = if (preview) metrics.widthPixels else dev.caraalink.link.CarScreenInfo.width
+        val carH = if (preview) metrics.heightPixels else dev.caraalink.link.CarScreenInfo.height
+        val splitArea = if (!portrait && AppSettings.splitEnabled(context) && carW > carH && carH > 0) {
+            dev.caraalink.split.SplitLayout.aaArea(carW, carH, true, AppSettings.splitAaFraction(context))
+        } else null
+        val (widthMargin, heightMargin) = if (splitArea != null) {
+            autoMargin(resolution, splitArea.first, splitArea.second)
+        } else if (AppSettings.aaAutoCrop(context) && AppSettings.aaFillMode(context) == AppSettings.AaFillMode.FIT) {
             autoMargin(resolution, dev.caraalink.link.CarScreenInfo.width, dev.caraalink.link.CarScreenInfo.height)
         } else 0 to 0
         return Config(
@@ -354,12 +364,12 @@ object AaServiceDiscovery {
             .build()
 
         val headUnitInfo = AaProtobuf.Writer()
-            .string(1, "AA Bridge")   // make
+            .string(1, "CarbitLink Bridge")   // make
             .string(2, "Universal")   // model
             .string(3, "2026")        // year
             .string(4, "caraalink")   // vehicle_id
-            .string(5, "AA Bridge")   // head_unit_make
-            .string(6, "AA Bridge")   // head_unit_model
+            .string(5, "CarbitLink Bridge")   // head_unit_make
+            .string(6, "CarbitLink Bridge")   // head_unit_model
             .string(7, "1")           // head_unit_software_build
             .string(8, "0.1.0")       // head_unit_software_version
             .build()

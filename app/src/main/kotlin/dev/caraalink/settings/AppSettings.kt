@@ -1,5 +1,7 @@
 package dev.caraalink.settings
 
+import dev.caraalink.split.AaSide
+import dev.caraalink.split.SplitLayout
 import dev.caraalink.wireless.RememberedCar
 import android.content.Context
 import androidx.preference.PreferenceManager
@@ -28,20 +30,6 @@ object AppSettings {
     fun carConnectedOnce(context: Context): Boolean = prefs(context).getBoolean("car_connected_once", false)
     fun setCarConnectedOnce(context: Context) = prefs(context).edit().putBoolean("car_connected_once", true).apply()
 
-    fun supportHelped(context: Context): Boolean = prefs(context).getBoolean("support_helped", false)
-    fun setSupportHelped(context: Context) = prefs(context).edit().putBoolean("support_helped", true).apply()
-    fun supported(context: Context): Boolean = prefs(context).getBoolean("support_supported", false)
-    fun setSupported(context: Context) = prefs(context).edit().putBoolean("support_supported", true).apply()
-    fun supportPopupShownAt(context: Context): Long = prefs(context).getLong("support_popup_shown_at", 0L)
-    fun setSupportPopupShownAt(context: Context, at: Long) = prefs(context).edit().putLong("support_popup_shown_at", at).apply()
-    fun supportCarPageShownAt(context: Context): Long = prefs(context).getLong("support_car_page_shown_at", 0L)
-    fun setSupportCarPageShownAt(context: Context, at: Long) = prefs(context).edit().putLong("support_car_page_shown_at", at).apply()
-
-    /** Developer tools: as if Android Auto just worked and no ask was ever shown. */
-    fun resetSupportAsks(context: Context) = prefs(context).edit()
-        .putBoolean("support_helped", true).putBoolean("support_supported", false)
-        .putLong("support_popup_shown_at", 0L).putLong("support_car_page_shown_at", 0L).apply()
-
     fun wirelessCar(context: Context): RememberedCar? {
         val p = prefs(context)
         val address = p.getString("wireless_car_address", null) ?: return null
@@ -50,6 +38,16 @@ object AppSettings {
 
     fun setWirelessCar(context: Context, car: RememberedCar?) = prefs(context).edit()
         .putString("wireless_car_name", car?.name).putString("wireless_car_address", car?.address).apply()
+
+    /** The owner's own name for the car, shown instead of what the head unit reports. */
+    fun customCarName(context: Context): String? = prefs(context).getString("custom_car_name", null)
+    fun setCustomCarName(context: Context, name: String) =
+        prefs(context).edit().putString("custom_car_name", name.trim().ifEmpty { null }).apply()
+
+    /** Split screen: a video's fullscreen covers the whole car screen, or only the web side. */
+    fun videoFullscreenWhole(context: Context): Boolean = prefs(context).getBoolean("video_fullscreen_whole", true)
+    fun setVideoFullscreenWhole(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean("video_fullscreen_whole", value).apply()
 
     fun resolutionMode(context: Context): ResolutionMode =
         when (prefs(context).getString("video_resolution_mode", "auto")) {
@@ -187,4 +185,20 @@ object AppSettings {
 
     fun updateAutoCheck(context: Context): Boolean =
         prefs(context).getBoolean("update_auto_check", true)
+
+    // Split screen: Android Auto beside the web shortcut panel. The fraction changes only when a re-fit
+    // reconnects Android Auto, because discovery and the car view both read it to size Android Auto.
+    fun splitEnabled(context: Context): Boolean = prefs(context).getBoolean("split_enabled", false)
+    fun setSplitEnabled(context: Context, value: Boolean) = prefs(context).edit().putBoolean("split_enabled", value).apply()
+    /** Reconnect Android Auto at the new size after a divider drag. Off: the picture is only scaled. */
+    fun splitRefit(context: Context): Boolean = prefs(context).getBoolean("split_refit", false)
+    fun setSplitRefit(context: Context, value: Boolean) = prefs(context).edit().putBoolean("split_refit", value).apply()
+    fun splitAaFraction(context: Context): Float =
+        SplitLayout.clamp(prefs(context).getFloat("split_aa_fraction", SplitLayout.DEFAULT_AA_FRACTION))
+    fun setSplitAaFraction(context: Context, value: Float) =
+        prefs(context).edit().putFloat("split_aa_fraction", SplitLayout.clamp(value)).apply()
+    fun splitAaSide(context: Context): AaSide =
+        if (prefs(context).getString("split_aa_side", "right") == "left") AaSide.LEFT else AaSide.RIGHT
+    fun setSplitAaSide(context: Context, side: AaSide) =
+        prefs(context).edit().putString("split_aa_side", if (side == AaSide.LEFT) "left" else "right").apply()
 }

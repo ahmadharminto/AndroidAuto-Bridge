@@ -80,11 +80,10 @@ private fun progress(context: Context, serverRunning: Boolean) = SetupProgress(
     permissionsGranted = permissionsGranted(context),
     devModeConfirmed = AppSettings.devModeConfirmed(context),
     serverRunning = serverRunning,
-    carConnectedOnce = AppSettings.carConnectedOnce(context),
 )
 
 @Composable
-fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
+fun SetupScreen(onDone: () -> Unit) {
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(progress(context, serverRunning = false).currentStep()) }
     var requested by rememberSaveable { mutableStateOf(false) }
@@ -96,7 +95,7 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
             while (true) {
                 val running = withContext(Dispatchers.IO) { AndroidAutoServer.isRunning() }
                 step = progress(context, running).currentStep()
-                if (step == 5) {
+                if (step == SETUP_DONE) {
                     AppSettings.setSetupComplete(context, true)
                     onDone()
                     return@repeatOnLifecycle
@@ -136,19 +135,10 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                         GlowButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
                         TextButton(onClick = {
                             AppSettings.setDevModeConfirmed(context, true)
-                            step = 3
+                            AppSettings.setSetupComplete(context, true)
+                            onDone()
                         }) { Text(stringResource(R.string.setup_dev_done)) }
                     }
-                }
-                StepCard(3, step, R.string.setup_server_title, R.string.setup_server_body) {
-                    Column {
-                        MenuHint(stringResource(R.string.menu_start_server))
-                        Spacer(Modifier.height(12.dp))
-                        GlowButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
-                    }
-                }
-                StepCard(4, step, R.string.setup_car_title, R.string.setup_car_body) {
-                    TextButton(onClick = onOpenNearby) { Text(stringResource(R.string.home_connect_wireless)) }
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SendLogsLink() }
                 Spacer(Modifier.height(24.dp))

@@ -116,7 +116,14 @@ fun startWireless(context: Context, address: String? = null, name: String? = nul
     context.startForegroundService(intent)
 }
 
+private fun startHotspot(context: Context) {
+    context.startForegroundService(
+        Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_HOTSPOT),
+    )
+}
+
 private fun retryWireless(context: Context, connection: ConnectionSnapshot) {
+    if (connection.hotspot) return startHotspot(context)
     val car = carToRetry(connection, AppSettings.wirelessCar(context))
     startWireless(context, car?.address, car?.name)
 }
@@ -126,14 +133,21 @@ private fun stopLink(context: Context) {
 }
 
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit) {
+fun HomeScreen(
+    onOpenSettings: () -> Unit,
+    onOpenNearby: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+) {
     val context = LocalContext.current
+    var splitSheet by remember { mutableStateOf(false) }
+    var splitOn by remember { mutableStateOf(AppSettings.splitEnabled(context)) }
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
     val state = homeState(serverRunning, carConnected, connection.wireless)
-    val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
-    val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
+    val searchName = if (connection.hotspot) null else carToRetry(connection, AppSettings.wirelessCar(context))?.name
+    val carName = carDisplayName(AppSettings.customCarName(context), connection.carName)
+        ?: searchName ?: stringResource(R.string.state_connected)
     val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
 
     Column(
@@ -149,7 +163,6 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             .systemBarsPadding(),
     ) {
         DashTopBar(onOpenSettings)
-        if (showSupportBanner) SupportBanner(onOpenSupport, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -172,7 +185,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
                 HomeState.CONNECTED -> carName
                 HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
-                HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
+                HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED && !connection.hotspot) {
                     stringResource(R.string.home_failed_title, searchName ?: "")
                 } else {
                     stringResource(R.string.home_not_found_title)
@@ -183,9 +196,9 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.READY -> R.string.home_ready_body
                 HomeState.NEEDS_TAP -> R.string.home_needs_tap_body
                 HomeState.CONNECTED -> R.string.home_connected_body
-                HomeState.SEARCHING -> R.string.home_searching_body
+                HomeState.SEARCHING -> if (connection.hotspot) R.string.home_hotspot_searching_body else R.string.home_searching_body
                 HomeState.CONNECTING -> R.string.home_connecting_body
-                HomeState.NOT_FOUND -> R.string.home_not_found_body
+                HomeState.NOT_FOUND -> if (connection.hotspot) R.string.home_hotspot_not_found_body else R.string.home_not_found_body
                 HomeState.WIFI_OFF -> R.string.home_wifi_off_body
             }
             Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
@@ -198,6 +211,12 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
+            Spacer(Modifier.height(20.dp))
+            if (splitOn && connection.splitStale) {
+                FitTile { dev.caraalink.aa.AaReconnectBus.onFitSplit?.invoke() }
+                Spacer(Modifier.height(12.dp))
+            }
+            SplitScreenRow(splitOn) { splitSheet = true }
             Spacer(Modifier.height(24.dp))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -226,6 +245,10 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             SendLogsLink()
         }
     }
+    if (splitSheet) SplitScreenSheet(
+        onDismiss = { splitSheet = false; splitOn = AppSettings.splitEnabled(context) },
+        onOpenShortcuts = onOpenShortcuts,
+    )
 }
 
 /** The main and secondary actions; each state offers its own next step. */
@@ -233,14 +256,23 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
 private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
     when (state) {
-        HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
-        HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
+        HomeState.READY -> {
+            GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
+            Spacer(Modifier.height(4.dp))
+            DashLink(stringResource(R.string.home_connect_hotspot)) { startHotspot(context) }
+        }
+        HomeState.SEARCHING, HomeState.CONNECTING -> if (connection.hotspot) {
+            DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
+        } else {
+            DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
+        }
         HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
         HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {
             GlowButton(stringResource(R.string.home_try_again), { retryWireless(context, connection) })
             Spacer(Modifier.height(4.dp))
             DashLink(stringResource(R.string.home_choose_car), onOpenNearby)
+            if (!connection.hotspot) DashLink(stringResource(R.string.home_connect_hotspot)) { startHotspot(context) }
         }
         HomeState.WIFI_OFF -> {
             AmberButton(stringResource(R.string.home_wifi_settings), { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) })
@@ -261,6 +293,28 @@ fun SendLogsLink() {
             runCatching { withContext(Dispatchers.IO) { DiagnosticLogger(context, "app").shareAllLogsIntent() } }
                 .onSuccess { context.startActivity(Intent.createChooser(it, null)) }
                 .onFailure { Toast.makeText(context, it.toString(), Toast.LENGTH_LONG).show() }
+        }
+    }
+}
+
+/** The divider moved while Android Auto stayed connected: one tap reconnects it at the new size. */
+@Composable
+private fun FitTile(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.Tile)
+            .border(1.dp, Dash.Teal.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = Dash.Teal)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(stringResource(R.string.split_fit), color = Dash.Text, style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.split_fit_body), color = Dash.Muted, fontSize = 12.sp)
         }
     }
 }

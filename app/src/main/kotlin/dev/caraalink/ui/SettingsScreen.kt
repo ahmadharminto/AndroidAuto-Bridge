@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -25,11 +26,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,17 +79,16 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onSupport: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit) {
     val context = LocalContext.current
     SubScreen(stringResource(R.string.settings), onBack) {
+        CarNameRow()
         WirelessCarRow()
         DashGroup {
             SettingsRow(rememberVectorPainter(Icons.Rounded.Refresh), stringResource(R.string.settings_updates)) {
                 UpdateChecker.checkNow(context, manual = true)
             }
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onClick = onHelp)
-            SettingsRow(painterResource(R.drawable.ic_coffee), stringResource(R.string.support_action),
-                supporting = stringResource(R.string.support_if_helped), onClick = onSupport)
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onClick = onAbout)
             SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced)) {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
@@ -91,6 +96,46 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, 
         }
         Byline(Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
     }
+}
+
+/** The name Home shows once connected; tap to change it, leave it empty to use the head unit's. */
+@Composable
+private fun CarNameRow() {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf(AppSettings.customCarName(context).orEmpty()) }
+    var draft by remember { mutableStateOf<String?>(null) }
+    DashGroup {
+        SettingsRow(
+            painterResource(R.drawable.ic_car),
+            stringResource(R.string.settings_car_name),
+            supporting = name.ifEmpty { stringResource(R.string.settings_car_name_auto) },
+        ) { draft = name }
+    }
+    val text = draft ?: return
+    AlertDialog(
+        onDismissRequest = { draft = null },
+        title = { Text(stringResource(R.string.settings_car_name)) },
+        text = {
+            // Opens the keyboard straight away; the theme's idle outline barely shows on the dialog.
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(
+                value = text,
+                onValueChange = { draft = it.take(30) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Dash.Muted),
+                modifier = Modifier.focusRequester(focus),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                AppSettings.setCustomCarName(context, text)
+                name = text.trim()
+                draft = null
+            }) { Text(stringResource(android.R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = { draft = null }) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }
 
 /** The remembered car, with Forget; hidden when there is none. */

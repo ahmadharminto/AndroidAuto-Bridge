@@ -39,15 +39,18 @@ object CarHello {
                 Thread.sleep(1000)
                 return@repeat
             }
-            return s.use {
-                runCatching {
-                    it.soTimeout = 5000
-                    it.getOutputStream().write(packet)
-                    val reply = ByteArray(4096)
-                    answerCommand(reply, it.getInputStream().read(reply)) == ANSWER
-                }.getOrDefault(false)
-            }
+            return exchange(s, packageName)
         }
         return false
+    }
+
+    /** Says hello on an already connected socket and closes it. */
+    fun exchange(socket: Socket, packageName: String): Boolean = socket.use {
+        runCatching {
+            it.soTimeout = 5000
+            it.getOutputStream().write(packet(packageName))
+            val reply = ByteArray(4096)
+            answerCommand(reply, it.getInputStream().read(reply)) == ANSWER
+        }.getOrDefault(false)
     }
 }
