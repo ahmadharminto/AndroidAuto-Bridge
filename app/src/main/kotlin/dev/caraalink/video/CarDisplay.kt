@@ -128,12 +128,19 @@ class CarDisplay(
     }
 
     /** The phone's "fit" button: reconnect Android Auto at the width the divider is at now. */
-    fun fitNow(): Unit { main.post {
-        if (mode == Mode.SPLIT && aa != null && onRefit?.invoke(splitFraction) != true) {
-            // Not streaming yet; the button stays until a re-fit starts.
-            main.postDelayed({ fitNow() }, SplitLayout.REFIT_DELAY_MS)
+    fun fitNow() {
+        main.removeCallbacks(fitRetry) // Repeated taps keep one retry going, not several re-fits.
+        main.post(fitRetry)
+    }
+
+    private val fitRetry: Runnable = object : Runnable {
+        override fun run() {
+            // False: not streaming yet, so the button stays until a re-fit starts. Null: released, give up.
+            if (mode == Mode.SPLIT && aa != null && onRefit?.invoke(splitFraction) == false) {
+                main.postDelayed(this, SplitLayout.REFIT_DELAY_MS)
+            }
         }
-    } }
+    }
 
     /** A re-fit is underway: the divider may keep moving, but no second reconnect starts until [refitApplied]. */
     fun refitStarted() = main.post { refit.inProgress = true; setStale(false) }
@@ -235,6 +242,7 @@ class CarDisplay(
 
     fun release() = main.post {
         main.removeCallbacks(refitCheck)
+        main.removeCallbacks(fitRetry)
         onRefit = null
         setStale(false)
         presentation?.dismiss()
