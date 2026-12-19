@@ -66,6 +66,7 @@ class AaSessionProbe(
     companion object {
         private const val TAG = "AaSessionProbe"
         private const val SHUTDOWN_ACK_TIMEOUT_MS = 1_000L
+        private const val SENSOR_LOCATION = 1L
         private const val SENSOR_NIGHT_MODE = 10L
 
         @Volatile
@@ -205,6 +206,8 @@ class AaSessionProbe(
     // throw NetworkOnMainThreadException on the UI thread. One background
     // thread serializes all touch sends; AaTlsChannel's send/wrap/unwrap are
     // themselves @Synchronized so this doesn't race the worker thread's reads.
+    private var locationFeed: AaLocation.Feed? = null
+
     private val touchExecutor = Executors.newSingleThreadExecutor { r -> urgentThread(r, "AaSessionProbe-touch") }
 
     // Video/audio decode used to run inline on this probe's single message-
@@ -312,6 +315,7 @@ class AaSessionProbe(
             return
         }
         logger.log("=== session probe stopped")
+        locationFeed?.stop()
         if (active === this) active = null
         // Confirmed from mrmees/open-android-auto's own protocol docs
         // (docs/interactions/05-session-maintenance-teardown.md, GPL-3.0,
@@ -734,6 +738,21 @@ class AaSessionProbe(
                         logger.log("RX SENSOR_MESSAGE_REQUEST on SENSOR type=$sensorType")
                         val response = AaProtobuf.Writer().int(1, 0).build() // status = STATUS_SUCCESS
                         channel.sendChannelSpecific(message.channelId, AaFraming.MSG_SENSOR_RESPONSE, response)
+                        if (sensorType == SENSOR_LOCATION && locationFeed == null) {
+                            // Android Auto takes its position from the head unit: pass on the phone's.
+                            locationFeed = AaLocation.Feed(context) { fix ->
+                                val batch = AaLocation.batch(fix)
+                                // The touch thread owns the sending side; a stopped session rejects the task.
+                                runCatching {
+                                    touchExecutor.execute {
+                                        runCatching { channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_SENSOR, AaFraming.MSG_SENSOR_EVENT, batch) }
+                                    }
+                                }
+                            }.also {
+                                it.start()
+                                logger.log("location sensor started -- sending the phone's position")
+                            }
+                        }
                         if (sensorType == SENSOR_NIGHT_MODE) {
                             nightSensorStarted = true
                             sendNightIfChanged()

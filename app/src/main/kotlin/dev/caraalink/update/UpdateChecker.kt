@@ -70,9 +70,27 @@ object UpdateChecker {
         val body = get("https://api.github.com/repos/$OWNER/$REPO/releases/latest") ?: return null
         val json = JSONObject(body)
         val tag = json.getString("tag_name").removePrefix("v")
-        if (tag == BuildConfig.VERSION_NAME) return null
+        if (!isNewer(tag, BuildConfig.VERSION_NAME)) return null
         return UpdateInfo("Update available: v$tag", json.getString("html_url"), apkAssetUrl(json))
     }
+
+    /**
+     * True when [tag] (`v1.4.1` or `1.4.1`) is a higher version than [installed]. Android refuses to install an
+     * older version over a newer one, so a release that is the same or older is never offered.
+     */
+    internal fun isNewer(tag: String, installed: String): Boolean {
+        val latest = parts(tag) ?: return false
+        val current = parts(installed) ?: return false
+        for (i in 0 until maxOf(latest.size, current.size)) {
+            val a = latest.getOrElse(i) { 0 }
+            val b = current.getOrElse(i) { 0 }
+            if (a != b) return a > b
+        }
+        return false
+    }
+
+    private fun parts(version: String): List<Int>? =
+        version.removePrefix("v").split('.').map { it.toIntOrNull() ?: return null }.takeIf { it.isNotEmpty() }
 
     /** First `.apk` asset's direct download URL, or null if the release has none attached. */
     private fun apkAssetUrl(release: JSONObject): String? {
