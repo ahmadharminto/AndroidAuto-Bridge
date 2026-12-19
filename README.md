@@ -73,6 +73,16 @@ Plugging in the cable while connected wirelessly switches over without restartin
 - QDLink cars work over cable only.
 - The car connection can occasionally drop while Bluetooth audio keeps playing. Waking the phone reconnects Android Auto. Setting the app's battery use to unrestricted may help.
 
+## Privacy and logs
+
+The source code is open, so you can check everything below.
+
+- **No tracking.** There are no ads, analytics or crash-reporting services in the app, and it has no account or sign-in.
+- **Logs stay on your phone.** The app keeps a technical log of connection steps, errors and crashes in its own storage so problems can be diagnosed. Nothing uploads it. It only leaves the phone if you tap **Settings → Advanced → Debug → Send logs** and choose where to share the file.
+- **What a log contains:** your phone model and Android version, the Android Auto version, the car or head unit's name, the Wi-Fi or hotspot addresses involved, and connection and error details. I found no code that writes your messages, the websites you open in the split-screen panel, your contacts or your account to it. The car's name and addresses can still identify you, so send logs only to the person helping you and glance through the file before posting it publicly.
+- **What the app connects to on the internet:** GitHub, to check for a newer release; the websites you add as shortcuts, to fetch their icons; and those same sites when you open them in the panel.
+- **Permissions, and why:** location sets Android Auto's day and night mode, and the car's own location request is answered with it. The microphone is for Android Auto voice commands. Notifications tell you when Android Auto needs a tap. Nearby devices and Wi-Fi are for finding the car.
+
 ## Building
 
 Needs JDK 17 and the Android SDK.
