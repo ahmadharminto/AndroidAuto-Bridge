@@ -58,6 +58,10 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(requireContext(), dev.caraalink.diagnostics.DeveloperToolsActivity::class.java))
                 true
             }
+            findPreference<Preference>("send_logs")?.setOnPreferenceClickListener {
+                sendLogs()
+                true
+            }
             findPreference<Preference>("car_profiles")?.setOnPreferenceClickListener {
                 showCarProfilesDialog()
                 true
@@ -66,6 +70,19 @@ class SettingsActivity : AppCompatActivity() {
                 dev.caraalink.update.UpdateChecker.checkNow(requireContext(), manual = true)
                 true
             }
+        }
+
+        /** Zips the logs off the main thread, then opens the share sheet. */
+        private fun sendLogs() {
+            val app = requireContext().applicationContext
+            val activity = requireActivity()
+            Thread({
+                val result = runCatching { dev.caraalink.diagnostics.DiagnosticLogger(app, "app").shareAllLogsIntent() }
+                activity.runOnUiThread {
+                    result.onSuccess { startActivity(Intent.createChooser(it, null)) }
+                        .onFailure { Toast.makeText(app, it.toString(), Toast.LENGTH_LONG).show() }
+                }
+            }, "send-logs").start()
         }
 
         private fun showCarProfilesDialog() {

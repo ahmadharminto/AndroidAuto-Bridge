@@ -65,7 +65,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
         latestLogFile()
         val dir = File(context.cacheDir, "reports").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val zip = File(dir, "AABridge-logs-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.zip")
+        val zip = File(dir, zipName(Date()))
         ZipOutputStream(zip.outputStream()).use { out ->
             logDir(context).listFiles()?.sortedBy { it.name }?.forEach { f ->
                 out.putNextEntry(ZipEntry(f.name))
@@ -90,7 +90,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
      * tap. Returns the saved file's display name, or null on failure.
      */
     fun saveToDownloads(file: File): String? {
-        val name = "AABridge-${file.name}"
+        val name = downloadName(file.name)
         val resolver = context.contentResolver
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
@@ -104,6 +104,16 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
     }
 
     companion object {
+        private fun stamp(at: Date) = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(at)
+
+        /** The zip a tester sends, named after the app. */
+        internal fun zipName(at: Date) = "CarbitLinkBridge-logs-${stamp(at)}.zip"
+
+        /** A log file copied to Downloads. */
+        internal fun downloadName(fileName: String) = "CarbitLinkBridge-$fileName"
+
+        internal fun logFileName(at: Date) = "carbitlinkbridge-${stamp(at)}.log"
+
         private const val MAX_BYTES_PER_FILE = 4L * 1024 * 1024 // 4 MiB, then roll over
         private val TIMESTAMP_FORMAT = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US)
 
@@ -125,8 +135,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
             val existing = currentFileRef
             if (existing != null && out != null && bytesWritten <= MAX_BYTES_PER_FILE) return existing
             out?.close()
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val file = File(logDir(context), "caraalink-$stamp.log")
+            val file = File(logDir(context), logFileName(Date()))
             out = BufferedWriter(FileWriter(file, true))
             bytesWritten = file.length()
             return file.also { currentFileRef = it }
@@ -144,7 +153,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
 
         private fun flushedCurrentFile(context: Context): File =
             runCatching { writer.submit<File> { currentFile(context).also { out?.flush() } }.get(2, TimeUnit.SECONDS) }
-                .getOrElse { currentFileRef ?: File(logDir(context), "caraalink.log") }
+                .getOrElse { currentFileRef ?: File(logDir(context), "carbitlinkbridge.log") }
 
         /** Deletes every rolled-over log file and starts fresh on the next write. */
         fun clearAll(context: Context) {

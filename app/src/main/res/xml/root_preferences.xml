@@ -135,6 +135,10 @@
             android:summary="On a crash, save the current log straight to Downloads automatically -- no need to dig through Developer tools afterward"
             android:defaultValue="true" />
         <Preference
+            android:key="send_logs"
+            android:title="Send logs"
+            android:summary="Zip the diagnostic logs and share them from any app. They include your phone model, car name and Wi-Fi addresses." />
+        <Preference
             android:key="developer_tools"
             android:title="Developer tools"
             android:summary="Log export, Car Preview" />

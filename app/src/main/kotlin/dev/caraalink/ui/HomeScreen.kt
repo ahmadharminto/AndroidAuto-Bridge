@@ -242,7 +242,6 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(16.dp))
             HomeActions(state, connection, onOpenNearby)
-            SendLogsLink()
         }
     }
     if (splitSheet) SplitScreenSheet(
